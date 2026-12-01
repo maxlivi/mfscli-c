@@ -40,3 +40,5 @@ GNU General Public License, version 2 only (see `LICENSE`). This program is deri
 The embedded JetBrains Mono fonts are Copyright 2020 The JetBrains Mono Project Authors and are licensed under the SIL Open Font License 1.1 (see `OFL-1.1.txt`).
 
 Home page: https://www.bollati.info/mfscli/
+
+Source code and bug reports: https://github.com/maxlivi/mfscli-c (please open an issue)
