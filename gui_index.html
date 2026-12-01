@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MooseFS — mfscli-c GUI</title>
+<style>
+  /* JetBrains Mono embedded in the binary (latin subset, OFL) — served from
+     the same server, so the dashboard renders identically with no system font. */
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;
+    font-display:swap;src:url(/jetbrainsmono-400.woff2) format("woff2")}
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:700;
+    font-display:swap;src:url(/jetbrainsmono-700.woff2) format("woff2")}
+  :root{--bg:#11151a;--panel:#1a2027;--line:#2b333d;--fg:#10AAF8;--muted:#8a97a6;
+        --red:#e5534b;--yellow:#d6b400;--green:#36b37e;--blue:#4c9aff;--accent:#2f81f7;
+        --bg0:#0d1117;--bg1:#0f141a;--hover:#10161d;}
+  body.light{--bg:#f5f7fa;--panel:#ffffff;--line:#d0d7de;--fg:#1f2328;--muted:#5b6470;
+        --red:#cf222e;--yellow:#9a6700;--green:#1a7f37;--blue:#0969da;--accent:#0969da;
+        --bg0:#eef1f5;--bg1:#f0f3f7;--hover:#eaeef3;}
+  *{box-sizing:border-box}
+  /* single scalable base: all font-sizes are rem, so the A-/A+ control (which
+     sets html font-size) zooms the whole UI without touching the browser. */
+  html{font-size:14px}
+  body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+  header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:1.15rem;margin:0;font-weight:600}
+  header .sp{flex:1}
+  header .pill{padding:2px 8px;border-radius:10px;background:var(--bg0);border:1px solid var(--line);color:var(--muted)}
+  header button.pill{font:inherit;cursor:pointer}
+  nav{display:flex;flex-wrap:wrap;gap:2px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:41px;z-index:4}
+  nav button{background:transparent;border:1px solid transparent;color:var(--muted);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit}
+  nav button.active{background:var(--bg0);color:var(--fg);border-color:var(--line)}
+  nav button:hover{color:var(--fg)}
+  main{padding:14px}
+  .tab{display:none}
+  .tab.active{display:block}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin:0 0 12px;overflow:hidden;width:fit-content;max-width:100%}
+  .card h2{margin:0;padding:7px 12px;font-size:1rem;font-weight:700;letter-spacing:.3px;color:var(--accent);
+           border-bottom:2px solid var(--accent);background:var(--bg1)}
+  /* cards now shrink to content globally (see .card rule); .hkp tables stay full-panel */
+  /* chunks housekeeping: 4 columns of stacked key/value panels (Python layout) */
+  .hk{display:flex;flex-wrap:wrap;gap:10px;padding:10px 12px;align-items:flex-start}
+  .hkcol{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-width:200px}
+  .hkp{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg1)}
+  .hkp .hkh{padding:5px 9px;font-weight:700;color:var(--accent);background:var(--hover);border-bottom:1px solid var(--line);text-align:center}
+  .hkp table{width:auto}
+  .hkp td{border-right:none}
+  .hkp td.l{color:var(--muted)}
+  /* values sit left, right after the label (no right-aligned gap, no clipping of long dates) */
+  .hkp .kv td{text-align:left}
+  .hkp .kv td.l{padding-right:22px}
+  /* scrollable wrapper so wide/long tables scroll instead of being clipped (mobile-friendly) */
+  .tw{overflow:auto;max-height:calc(100vh - 96px)}
+  table{border-collapse:collapse;width:auto}
+  th,td{padding:5px 10px;text-align:right;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap}
+  th:last-child,td:last-child{border-right:none}
+  th{color:var(--muted);font-weight:600;background:var(--bg1);position:sticky;top:0;z-index:1;text-align:center}
+  table.grp th{position:static;top:auto}
+  table.grp tr.grphead th{text-align:center;color:var(--fg);background:var(--hover)}
+  /* storage classes: group row scrolls away, leaf column row stays sticky */
+  table.scls tr.grphead th{position:static;top:auto;text-align:center;color:var(--fg);background:var(--hover)}
+  td.l{text-align:left}
+  tr:hover td{background:var(--hover)}
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{color:var(--fg)}
+  .si{color:var(--accent);font-size:.77rem}
+  /* mobile: turn wide tables marked .resp into stacked cards */
+  @media (max-width:760px){
+    .resp .tw{max-height:none;overflow:visible}
+    .resp table,.resp tbody,.resp tr,.resp td{display:block;width:auto}
+    .resp thead{display:none}
+    .resp tr{border:1px solid var(--line);border-radius:6px;margin:8px 0;background:var(--bg1)}
+    .resp td{display:flex;justify-content:space-between;gap:14px;text-align:right;border-right:none}
+    .resp td:last-child{border-bottom:none}
+    .resp td::before{content:attr(data-label);color:var(--muted);text-align:left;white-space:nowrap}
+    .resp td.l{text-align:right}
+  }
+  /* segmented control (knob replacement) */
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{background:var(--bg0);border:none;border-right:1px solid var(--line);color:var(--muted);padding:4px 10px;cursor:pointer;font:inherit}
+  .seg button:last-child{border-right:none}
+  .seg button.on{background:var(--accent);color:#fff}
+  .knob{display:flex;flex-direction:column;gap:3px;margin-right:6px}
+  .knob .lab{font-size:.77rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+  .red{color:var(--red);font-weight:600}.yellow{color:var(--yellow)}.green{color:var(--green)}.blue{color:var(--blue)}.muted{color:var(--muted)}
+  .kv td:first-child{color:var(--muted);text-align:left}
+  .bar{display:inline-block;width:90px;height:9px;background:var(--bg0);border:1px solid var(--line);border-radius:5px;overflow:hidden;vertical-align:middle;margin-left:6px}
+  .bar>i{display:block;height:100%}
+  .sev{display:inline-block;text-align:center;border-radius:4px;padding:1px 7px;font-weight:600}
+  .sev.OK{background:#10331f;color:var(--green)}.sev.WARNING{background:#332b07;color:var(--yellow)}.sev.CRITICAL{background:#3a1714;color:var(--red)}
+  .err{background:#3a1714;color:#ffb4ac;padding:8px 12px;border:1px solid var(--red);border-radius:6px;margin-bottom:12px}
+  .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  select,input{background:var(--bg0);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font:inherit}
+  canvas{width:100%;height:280px;background:var(--bg0);border:1px solid var(--line);border-radius:6px}
+  .small{font-size:.85rem;color:var(--muted)}
+  /* status overview */
+  .summary{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px}
+  .sbox{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;flex:0 1 200px}
+  .sbox h3{margin:0 0 8px;font-size:.85rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:600}
+  .sbox .big{font-size:1.7rem;font-weight:600}
+  .sbox .line{display:flex;justify-content:space-between;gap:14px;padding:1px 0}
+  .sbox .line span:first-child{color:var(--muted)}
+  .gauge{position:relative;width:64px;height:64px}
+  .gaugewrap{display:flex;align-items:center;gap:12px}
+  .nodes{display:flex;flex-wrap:wrap;gap:10px}
+  .node{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:230px;flex:0 0 auto}
+  .node .nh{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:6px}
+  .node .dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--green)}
+  .node .dot.off{background:var(--red)}
+  .node .dot.warn{background:var(--yellow)}
+  .node .line{display:flex;justify-content:space-between;gap:12px;padding:1px 0;font-size:.92rem}
+  .node .line span:first-child{color:var(--muted)}
+  .seclbl{font-size:.85rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:4px 0 8px;font-weight:600}
+  /* help badges: a small "i" badge that opens a draggable floating window
+     (.twin) on click. The window stays open across refreshes until closed,
+     so it can be kept aside while working. */
+  .tip{position:relative;display:inline-block;width:15px;height:15px;line-height:14px;text-align:center;
+       font:600 11px/14px "JetBrains Mono",ui-monospace,monospace;font-style:italic;border-radius:50%;
+       background:var(--bg0);border:1px solid #2ee65c;color:#2ee65c;cursor:pointer;
+       margin-left:5px;vertical-align:middle;user-select:none}
+  .tip:hover{color:#06210f;background:#2ee65c;border-color:#2ee65c}
+  /* floating help window: dragged by its title bar, closed with ✕ */
+  .twin{position:fixed;z-index:300;min-width:240px;max-width:min(420px,94vw);background:var(--panel);
+       border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .twin .th{display:flex;align-items:center;gap:8px;padding:5px 10px;cursor:grab;user-select:none;
+       touch-action:none;background:var(--bg1);border-bottom:2px solid var(--accent);border-radius:8px 8px 0 0}
+  .twin .th b{flex:1;color:#2ee65c;font-size:.9rem;white-space:nowrap}
+  .twin .x{cursor:pointer;border:1px solid var(--line);background:var(--bg0);color:var(--fg);
+       border-radius:6px;padding:0 7px;font:inherit;line-height:1.4}
+  .twin .x:hover{border-color:var(--accent)}
+  .twin .tb{padding:9px 12px;white-space:pre-line;font-size:.88rem;line-height:1.5;
+       max-height:60vh;overflow:auto}
+  /* standalone card heading (title lives OUTSIDE the overflow:hidden card so its
+     tooltip balloon can escape in any direction) */
+  .mxhead{display:inline-flex;align-items:center;font-size:1rem;font-weight:700;letter-spacing:.3px;
+          color:var(--accent);margin:2px 0 8px}
+  /* help button + modal overlay */
+  #helpbtn{color:#2ee65c;border-color:#2ee65c;font-weight:700;cursor:pointer}
+  #helpbtn:hover{color:#06210f;background:#2ee65c}
+  /* help window: same draggable behaviour as .twin, larger, scrollable body,
+     no backdrop — the page stays usable with the window open */
+  #helpwin{position:fixed;z-index:300;display:none;width:min(760px,94vw);background:var(--panel);
+         border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  #helpwin.open{display:block}
+  #helpwin header{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:grab;user-select:none;
+         touch-action:none;border-bottom:2px solid var(--accent);background:var(--bg1);border-radius:10px 10px 0 0}
+  #helpwin header h2{margin:0;font-size:1.05rem;color:var(--accent);font-weight:700;flex:1}
+  #helpwin .x{cursor:pointer;border:1px solid var(--line);background:var(--bg0);color:var(--fg);
+         border-radius:6px;padding:2px 9px;font:inherit;line-height:1.3}
+  #helpwin .x:hover{border-color:var(--accent)}
+  .help{padding:14px 18px;line-height:1.55;max-height:70vh;overflow:auto}
+  .help h3{margin:16px 0 6px;font-size:.95rem;color:var(--accent);font-weight:700}
+  .help h3:first-child{margin-top:0}
+  .help p{margin:6px 0}
+  .help dl{margin:6px 0;display:grid;grid-template-columns:max-content 1fr;gap:3px 14px}
+  .help dt{color:#2ee65c;font-weight:600;white-space:nowrap}
+  .help dd{margin:0}
+  .help code{background:var(--bg0);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:.92em}
+  .help .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>MooseFS <span class="muted">· mfscli-c</span></h1>
+  <span id="ver" class="pill">—</span>
+  <span id="status" class="pill">connecting…</span>
+  <span class="sp"></span>
+  <label class="small">refresh <select id="refresh">
+    <option value="0" selected>off</option><option value="2">2s</option><option value="5">5s</option>
+    <option value="10">10s</option><option value="30">30s</option></select></label>
+  <span class="seg" title="text size">
+    <button id="fontdec" type="button" style="font-size:.85rem">A−</button>
+    <button id="fontinc" type="button" style="font-size:1.1rem">A+</button>
+  </span>
+  <button id="theme" class="pill" title="toggle light/dark theme">🌓</button>
+  <button id="helpbtn" class="pill" title="help / overview (?)">?</button>
+  <span id="clock" class="pill small">—</span>
+</header>
+<nav id="nav"></nav>
+<main>
+  <div id="errors"></div>
+  <div id="tab-status" class="tab"></div>
+  <div id="tab-info" class="tab"></div>
+  <div id="tab-cs" class="tab"></div>
+  <div id="tab-disks" class="tab"></div>
+  <div id="tab-exports" class="tab"></div>
+  <div id="tab-mounts" class="tab"></div>
+  <div id="tab-sclass" class="tab"></div>
+  <div id="tab-quotas" class="tab"></div>
+  <div id="tab-fileinfo" class="tab">
+    <div class="ctl">
+      <label>file <input id="fiPath" placeholder="/full/mfs/path · name.ext · picture_22*" size="46"></label>
+      <span class="tip" data-title="File lookup" data-tip="Three ways to look up, fastest first:&#10;&#10;1. Full MFS path (starts with /) — a direct lookup, no tree scan. Fastest by far; use it when you know the path.&#10;&#10;2. Exact file name (e.g. report.bin) — searches the whole tree, case-insensitive.&#10;&#10;3. Wildcard (e.g. picture_22*, * and ? on the name) — same full-tree scan as a name search, no slower. Matches the file name only, not the path.">i</span>
+      <button id="fiGo">look up</button>
+      <span id="fiInfo" class="small"></span>
+    </div>
+    <div id="fiArea"></div>
+  </div>
+  <div id="tab-charts" class="tab">
+    <div class="ctl">
+      <label>scope <select id="chScope"><option value="master">master</option><option value="cs">chunkserver</option></select></label>
+      <label>chart <select id="chName"></select></label>
+      <span class="tip" data-title="Charts" data-tip="Charts are grouped in the dropdown. The “Combined (stacked)” group at the top (names prefixed @) overlays several related series as filled, cumulative bands — e.g. @cpu = system+user, @memory = rss within virtual, @chunks = ec8+ec4+copy. The master draws one stack; for chunkservers you get one stacked card per server. Everything else is a single line.">i</span>
+      <label>range <select id="chRange">
+        <option value="0">last hours</option><option value="1">last day</option>
+        <option value="2">last week</option><option value="3">last year</option></select></label>
+      <label>host <input id="chHost" placeholder="(leader / all CS)" size="20"></label>
+      <span class="tip" data-title="Host filter" data-tip="Chunkserver charts only. Leave empty for all chunkservers, or filter to a comma-separated list. A token can be:&#10;• a port number (e.g. 50001) — when several CS share one host (one per disk), this is usually what you want&#10;• host:port or ip:port (e.g. hp3:50001) — one exact CS&#10;• just a host/ip — every CS on that host&#10;Match the Chunkservers tab exactly.">i</span>
+      <button id="chGo">draw</button>
+      <span id="chInfo" class="small"></span>
+    </div>
+    <div id="chartArea"></div>
+  </div>
+</main>
+<div id="helpwin" role="dialog" aria-label="help">
+    <header><h2>mfscli — overview &amp; help</h2><button class="x" id="helpclose" title="close (Esc)">✕</button></header>
+    <div class="help">
+      <p>A read-only web view of a MooseFS cluster — the same data the <code>mfscli</code> command-line tool prints, refreshed live. Pick a tab below the title bar; the header controls set <b>auto-refresh</b>, <b>text size</b> (A− / A+) and <b>light/dark</b> theme. Click the green <span style="color:#2ee65c;font-weight:700;font-style:italic">i</span> badges to open small help windows — drag them by their title bar and leave them open while you work (this window drags the same way).</p>
+
+      <h3>Tabs</h3>
+      <dl>
+        <dt>Status</dt><dd>cluster health at a glance: master(s), space, chunk/copy summary.</dd>
+        <dt>Info</dt><dd>master details + the <b>Chunk class table</b> (chunk counts by redundancy).</dd>
+        <dt>Chunkservers</dt><dd>each CS: space, chunks, queue state, marked-for-removal.</dd>
+        <dt>Disks</dt><dd>every disk on every CS, with a filter (all / errors / not-ok / one CS).</dd>
+        <dt>Exports</dt><dd>the <code>mfsexports.cfg</code> rules the master serves.</dd>
+        <dt>Mounts</dt><dd>connected clients: parameters, operations, open files &amp; locks.</dd>
+        <dt>Storage classes</dt><dd>the defined classes (copies / EC) and whether they can be fulfilled.</dd>
+        <dt>Quotas</dt><dd>per-directory inode/length quotas and usage.</dd>
+        <dt>File info</dt><dd>look up a file's chunks &amp; their on-disk paths, or search by name — see below.</dd>
+        <dt>Charts</dt><dd>master / chunkserver time-series, including stacked combinations.</dd>
+      </dl>
+
+      <h3>Key concepts</h3>
+      <dl>
+        <dt>Redundancy level (RL)</dt><dd>how many copies or EC parts a chunk can lose and still be readable. RL 0 = a single copy (no safety); higher = safer. In the Chunk class table rows are the <b>target</b> (goal) and columns the <b>current</b> level; on-goal chunks lie on the diagonal, cells to its left are under-goal but recoverable (a last-copy chunk is <i>endangered</i>), the <i>missing</i> column is zero-copy / lost, and the <i>deleted</i> row is chunks of removed files.</dd>
+        <dt>Copies vs EC</dt><dd>a chunk is stored either as plain copies (<i>copy N</i>) or erasure-coded parts (<i>EC part DF0…/CF0…</i>); the File info tab shows which, and where each lives.</dd>
+        <dt>Finding a file</dt><dd>three ways, fastest first: <b>(1)</b> a full MFS path starting <code>/</code> — a direct lookup, no scan; <b>(2)</b> an exact file name; <b>(3)</b> a wildcard such as <code>picture_22*</code> (<code>*</code> and <code>?</code> on the name). Name and wildcard search the whole tree and are case-insensitive.</dd>
+        <dt>Charts</dt><dd>most entries draw one line; the <b>Combined (stacked)</b> group (names prefixed <code>@</code>) overlays related series as filled bands — e.g. <code>@cpu</code> = system+user, <code>@chunks</code> = ec8+ec4+copy. For chunkserver charts the <b>host</b> box filters which servers are drawn: a comma-separated list of port numbers (e.g. <code>50001,50004</code>), <code>host:port</code>/<code>ip:port</code> for one exact server, or a bare host/ip for every CS on that machine — handy when several chunkservers share one host, one per disk.</dd>
+        <dt>Colours</dt><dd><span class="green" style="font-weight:600">green</span> ok · <span class="yellow" style="font-weight:600">yellow</span> warning / under-goal · <span class="red" style="font-weight:600">red</span> critical / missing · <span class="blue" style="font-weight:600">blue</span> over-goal.</dd>
+      </dl>
+
+      <p class="muted">Read-only: this view never changes cluster state. The same numbers, plus admin commands, are available from the <code>mfscli</code> CLI.</p>
+    </div>
+</div>
+<script>
+const TABS=[["status","Status"],["info","Info"],["cs","Chunkservers"],["disks","Disks"],
+            ["exports","Exports"],["mounts","Mounts"],
+            ["sclass","Storage classes"],["quotas","Quotas"],["fileinfo","File info"],["charts","Charts"]];
+let cur="status", timer=null, lastData=null;
+let matSet="all", matView="", matSclass=-1, matObj=null, matZeros=false;  // matrix selectors
+
+function el(t,attrs,html){const e=document.createElement(t);if(attrs)for(const k in attrs)e.setAttribute(k,attrs[k]);if(html!=null)e.innerHTML=html;return e;}
+// tip(text[,title]) -> a small "i" badge; clicking it opens a draggable
+// floating help window (see openTipWin below).
+function tip(text,title){return el("span",{class:"tip","data-tip":text,"data-title":title||"help",title:"click for help"},"i");}
+function esc(s){return String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function pctClass(p){if(p>=95)return"red";if(p>=90)return"yellow";return"";}
+function pctColor(p){return p>=95?"var(--red)":p>=90?"var(--yellow)":"var(--green)";}
+
+// build nav
+const nav=document.getElementById("nav");
+TABS.forEach(([id,label])=>{const b=el("button",{id:"nav-"+id},label);b.onclick=()=>show(id);nav.appendChild(b);});
+function show(id){cur=id;TABS.forEach(([t])=>{
+  document.getElementById("tab-"+t).classList.toggle("active",t===id);
+  document.getElementById("nav-"+t).classList.toggle("active",t===id);});
+  try{history.replaceState(null,"","#"+id);}catch(e){}
+  if(id==="charts"&&lastData)drawChart();}
+const _initTab=(location.hash||"").replace("#","");
+show(TABS.some(([t])=>t===_initTab)?_initTab:"status");
+
+// theme: light/dark, persisted in localStorage
+function applyTheme(t){document.body.classList.toggle("light",t==="light");
+  try{localStorage.setItem("mfsgui-theme",t);}catch(e){}}
+try{if(localStorage.getItem("mfsgui-theme")==="light")document.body.classList.add("light");}catch(e){}
+document.getElementById("theme").onclick=()=>
+  applyTheme(document.body.classList.contains("light")?"dark":"light");
+
+// floating help windows: draggable by the title bar (pointer capture), kept
+// above everything (raiseWin bumps z-index), clamped into the viewport.
+// Appended to <body>, so they survive the periodic tab re-renders.
+let zTop=300;
+function raiseWin(w){w.style.zIndex=++zTop;}
+function dragWin(w,handle){handle.addEventListener("pointerdown",e=>{
+  if(e.target.closest(".x"))return;
+  raiseWin(w);
+  const r=w.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+  handle.setPointerCapture(e.pointerId);
+  const move=ev=>{
+    w.style.left=Math.max(8-r.width+60,Math.min(innerWidth-60,ev.clientX-dx))+"px";
+    w.style.top=Math.max(0,Math.min(innerHeight-30,ev.clientY-dy))+"px";};
+  const up=()=>{handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",up);};
+  handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",up);
+  e.preventDefault();});}
+// one window per distinct badge text; clicking the badge again just raises it
+const tipWins={};
+function openTipWin(title,text,nearEl){
+  const key=title+"\n"+text;
+  if(tipWins[key]&&document.body.contains(tipWins[key])){raiseWin(tipWins[key]);return;}
+  const w=el("div",{class:"twin"});
+  const th=el("div",{class:"th"});th.appendChild(el("b",null,esc(title)));
+  const x=el("button",{class:"x",title:"close"},"✕");x.onclick=()=>{w.remove();delete tipWins[key];};
+  th.appendChild(x);w.appendChild(th);
+  w.appendChild(el("div",{class:"tb"},esc(text)));
+  document.body.appendChild(w);
+  // open near the badge, clamped into the viewport
+  let px=20,py=80;
+  if(nearEl){const r=nearEl.getBoundingClientRect();px=r.left;py=r.bottom+8;}
+  const rw=w.getBoundingClientRect();
+  w.style.left=Math.max(8,Math.min(px,innerWidth-rw.width-8))+"px";
+  w.style.top=Math.max(8,Math.min(py,innerHeight-rw.height-8))+"px";
+  raiseWin(w);dragWin(w,th);
+  tipWins[key]=w;}
+// badges are rebuilt on every refresh -> delegate the click on document
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".tip");if(!b)return;
+  openTipWin(b.getAttribute("data-title")||"help",b.getAttribute("data-tip")||"",b);});
+
+// help window: toggled via "?" button, draggable like the tip windows, Esc closes.
+const helpWin=document.getElementById("helpwin");
+function helpShow(on){helpWin.classList.toggle("open",on);
+  if(on){if(!helpWin.style.left){helpWin.style.left=Math.max(8,(innerWidth-helpWin.offsetWidth)/2)+"px";helpWin.style.top="60px";}
+    raiseWin(helpWin);}}
+document.getElementById("helpbtn").onclick=()=>helpShow(!helpWin.classList.contains("open"));
+document.getElementById("helpclose").onclick=()=>helpShow(false);
+dragWin(helpWin,helpWin.querySelector("header"));
+document.addEventListener("keydown",e=>{if(e.key==="Escape")helpShow(false);});
+
+// text size: scales the whole UI via the html font-size (rem base), persisted.
+const FONT_MIN=11,FONT_MAX=20,FONT_DEF=14;
+function applyFont(px){px=Math.max(FONT_MIN,Math.min(FONT_MAX,px));
+  document.documentElement.style.fontSize=px+"px";
+  try{localStorage.setItem("mfsgui-font",px);}catch(e){}return px;}
+let fontPx=FONT_DEF;
+try{const s=parseInt(localStorage.getItem("mfsgui-font"));if(s)fontPx=s;}catch(e){}
+applyFont(fontPx);
+document.getElementById("fontinc").onclick=()=>{fontPx=applyFont(fontPx+1);redrawCharts();};
+document.getElementById("fontdec").onclick=()=>{fontPx=applyFont(fontPx-1);redrawCharts();};
+
+function tbl(cols){const t=el("table");t._cols=cols;const tr=el("tr");
+  cols.forEach(c=>tr.appendChild(el("th",{class:c.l?"l":""},esc(c.h))));
+  const th=el("thead");th.appendChild(tr);t.appendChild(th);t.appendChild(el("tbody"));return t;}
+function row(t,cells){const tr=el("tr");const cols=t._cols||[];cells.forEach((c,i)=>{
+  if(c==null)c={v:""};if(typeof c!=="object")c={v:c};
+  const td=el("td",{class:(c.l?"l ":"")+(c.cls||"")},c.html!=null?c.html:esc(c.v));
+  const lab=cols[i]&&cols[i].h;if(lab)td.setAttribute("data-label",lab);tr.appendChild(td);});
+  t.querySelector("tbody").appendChild(tr);}
+
+// table tools: click-to-sort headers + a filter box, state persisted by `key`
+// across auto-refreshes (renderX rebuilds the table each tick).
+const sortState={}, filterState={};
+// makeSortable: click-to-sort headers, state persisted by `key` across refreshes.
+function makeSortable(t,key){
+  const tb=()=>t.tBodies[0], ths=t.tHead.rows[0].cells;
+  const numOf=s=>{const m=parseFloat(String(s).replace(/[^0-9.eE+\-]/g,""));return isNaN(m)?null:m;};
+  const applySort=()=>{const st=sortState[key];
+    [...ths].forEach(h=>{const s=h.querySelector(".si");if(s)s.remove();});
+    if(!st)return;
+    const rows=[...tb().rows];const v=r=>r.cells[st.ci]?r.cells[st.ci].textContent.trim():"";
+    rows.sort((a,b)=>{const x=v(a),y=v(b),nx=numOf(x),ny=numOf(y);
+      let r=(nx!=null&&ny!=null)?nx-ny:x.localeCompare(y);return st.dir*r;});
+    rows.forEach(r=>tb().appendChild(r));
+    ths[st.ci].appendChild(el("span",{class:"si"},st.dir===1?" ▲":" ▼"));};
+  [...ths].forEach((th,ci)=>{th.classList.add("sortable");
+    th.onclick=()=>{const st=sortState[key];
+      sortState[key]=(st&&st.ci===ci)?{ci,dir:-st.dir}:{ci,dir:1};applySort();};});
+  applySort();return applySort;}
+// addTableTools: sortable headers + a filter box for a single table.
+function addTableTools(w,t,key,placeholder){
+  makeSortable(t,key);
+  const inp=el("input",{type:"search",placeholder:placeholder||"filter…"});inp.value=filterState[key]||"";
+  const applyFilter=()=>{
+    // comma-separated terms are OR'd (e.g. "50001,50003"); a lone term behaves as a plain substring match.
+    const terms=(filterState[key]||"").toLowerCase().split(",").map(s=>s.trim()).filter(Boolean);
+    [...t.tBodies[0].rows].forEach(r=>{const txt=r.textContent.toLowerCase();
+      r.style.display=(!terms.length||terms.some(q=>txt.includes(q)))?"":"none";});};
+  inp.oninput=()=>{filterState[key]=inp.value;applyFilter();};
+  const bar=el("div",{class:"ctl"});bar.appendChild(inp);
+  bar.appendChild(tip("Comma-separated terms are OR'd (e.g. 50001,50003 matches rows containing either).","Table filter"));
+  w.appendChild(bar);
+  applyFilter();}
+function card(title,node){const d=el("div",{class:"card"});d.appendChild(el("h2",null,esc(title)));
+  if(node&&node.tagName==="TABLE"){const tw=el("div",{class:"tw"});tw.appendChild(node);d.appendChild(tw);}
+  else d.appendChild(node);
+  return d;}
+
+/* ---------- Status overview ---------- */
+function gauge(p){const r=26,c=2*Math.PI*r,off=c*(1-Math.min(100,p)/100);
+  return `<svg class="gauge" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--bg0)" stroke-width="7"/>
+    <circle cx="32" cy="32" r="${r}" fill="none" stroke="${pctColor(p)}" stroke-width="7"
+      stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+      stroke-linecap="round" transform="rotate(-90 32 32)"/>
+    <text x="32" y="36" text-anchor="middle" fill="var(--fg)" font-size="13" font-family="JetBrains Mono,ui-monospace,monospace">${Math.round(p)}%</text>
+  </svg>`;}
+
+function classifyHealth(h){
+  // split issues into data vs servers, return worst severity per group
+  const rank={OK:0,WARNING:1,CRITICAL:2}, names=["OK","WARNING","CRITICAL"];
+  let data=0, srv=0;
+  (h&&h.issues||[]).forEach(is=>{const lv=rank[is.level_str]||0;
+    if(/chunk\(s\)/.test(is.message)) data=Math.max(data,lv); else srv=Math.max(srv,lv);});
+  return {data:names[data],servers:names[srv]};
+}
+function sevText(s){return s==="OK"?"Normal":s;}
+// metadata-save health across masters: green ok / yellow never-saved / red unknown status
+function metadataHealth(ms){
+  if(!ms||!ms.length)return {txt:"n/a",cls:"muted"};
+  let worst=0;
+  ms.forEach(m=>{const ss=m.last_metadata_save_status;
+    if(ss==null)worst=Math.max(worst,1);
+    else if(!(ss>=0&&ss<=3))worst=Math.max(worst,2);});
+  return worst===0?{txt:"Normal",cls:"green"}:worst===1?{txt:"never saved",cls:"yellow"}:{txt:"check",cls:"red"};
+}
+
+// nodeCard: a titled card (accent header) wrapping a .nodes group, with padding.
+function nodeCard(title,nodesEl){const body=el("div",{style:"padding:10px 12px"});body.appendChild(nodesEl);return card(title,body);}
+
+function renderStatus(ds,d){const w=document.getElementById("tab-status");w.innerHTML="";
+  const g=(ds.info||{}).general||{};
+  const ms=(ds.info||{}).masters||[];
+  const css=ds.chunkservers||[];
+  const mounts=ds.mounts||[];
+  const h=ds.health||{};
+  const usedp=g.total_space?(g.total_space-g.avail_space)*100/g.total_space:0;
+  const hc=classifyHealth(h);
+  const md=metadataHealth(ms);
+  const dconn=css.filter(c=>!c.connected).length;
+
+  const sum=el("div",{class:"summary"});
+  // total space gauge
+  sum.appendChild(el("div",{class:"sbox"},
+    `<h3>Total space</h3><div class="gaugewrap">${gauge(usedp)}
+     <div><div class="big">${esc(g.total_space_human||"—")}</div>
+     <div class="small">free ${esc(g.avail_space_human||"—")}</div></div></div>`));
+  // health
+  sum.appendChild(el("div",{class:"sbox"},
+    `<h3>Health</h3>
+     <div class="line"><span>Overall</span><span class="sev ${h.status_str||"OK"}">${sevText(h.status_str||"OK")}</span></div>
+     <div class="line"><span>Data</span><span class="${hc.data==="OK"?"green":hc.data==="WARNING"?"yellow":"red"}">${sevText(hc.data)}</span></div>
+     <div class="line"><span>Servers</span><span class="${hc.servers==="OK"?"green":hc.servers==="WARNING"?"yellow":"red"}">${sevText(hc.servers)}</span></div>
+     <div class="line"><span>Metadata</span><span class="${md.cls}">${md.txt}</span></div>`));
+  // usage
+  sum.appendChild(el("div",{class:"sbox"},
+    `<h3>Usage</h3>
+     <div class="line"><span>Files</span><span>${esc(g.files)}</span></div>
+     <div class="line"><span>Folders</span><span>${esc(g.directories)}</span></div>
+     <div class="line"><span>Chunks</span><span>${esc(g.chunks)}</span></div>
+     <div class="line"><span>Trash</span><span>${esc(g.trash_space_human||"—")}</span></div>`));
+  // topology counts
+  sum.appendChild(el("div",{class:"sbox"},
+    `<h3>Cluster</h3>
+     <div class="line"><span>Masters</span><span>${ms.length}</span></div>
+     <div class="line"><span>Chunkservers</span><span>${css.length-dconn}/${css.length}${dconn?` <span class="red">(${dconn} down)</span>`:""}</span></div>
+     <div class="line"><span>Mounts</span><span>${mounts.length}</span></div>
+     <div class="line"><span>Version</span><span>${esc(g.strver||"—")}</span></div>`));
+  w.appendChild(sum);
+
+  // health issues (only if any)
+  if(h&&h.issues&&h.issues.length){
+    const t=tbl([{h:"severity"},{h:"issue",l:1}]);
+    h.issues.forEach(is=>row(t,[{html:`<span class="sev ${is.level_str}">${is.level_str}</span>`},{v:is.message,l:1}]));
+    w.appendChild(card("Health issues",t));
+  }
+
+  // master servers (grouped card, accent title like the rest)
+  const mls=ds.metaloggers||[];
+  if(ms.length){
+    const nodes=el("div",{class:"nodes"});
+    ms.forEach(m=>{
+      const ss=m.last_metadata_save_status;              // 0..3 ok, null never, else bad
+      const ok=ss!=null&&ss>=0&&ss<=3;
+      const dot=ss==null?"warn":(ok?"":"off");
+      const savecls=ss==null?"yellow":(ok?"green":"red");
+      const save=m.last_metadata_save_time_str?(esc(m.last_metadata_save_time_str)+" — "+esc(m.last_metadata_save_status_txt||"")):"never";
+      nodes.appendChild(el("div",{class:"node"},
+        `<div class="nh"><span class="dot ${dot}"></span>${esc(m.ip)} <span class="muted small">${esc(m.strver)}</span></div>
+         <div class="line"><span>state</span><span>${esc(m.state)}</span></div>
+         <div class="line"><span>meta ver</span><span>${esc(m.metadata_version)}</span></div>
+         <div class="line"><span>last save</span><span class="${savecls}">${save}</span></div>
+         <div class="line"><span>CPU</span><span>${m.cpu_usage_percent==null?"—":m.cpu_usage_percent.toFixed(1)+"%"}</span></div>
+         <div class="line"><span>RAM</span><span>${esc(m.memory_usage_human||"—")}</span></div>`));
+    });
+    w.appendChild(nodeCard("Master servers ("+ms.length+")",nodes));
+  }
+  // metadata backup loggers (grouped card)
+  if(mls.length){const nodes=el("div",{class:"nodes"});
+    mls.forEach(m=>nodes.appendChild(el("div",{class:"node"},
+      `<div class="nh"><span class="dot"></span>${esc(m.hostname||m.ip)} <span class="muted small">${esc(m.strver||"")}</span></div>
+       <div class="line"><span>ip</span><span>${esc(m.ip)}</span></div>`)));
+    w.appendChild(nodeCard("Metadata backup loggers ("+mls.length+")",nodes));}
+  else{w.appendChild(card("Metadata backup loggers",
+    el("div",{class:"small",style:"padding:10px 12px;color:var(--muted)"},
+      "The cluster has only one metadata server, so no backup metadata records are available.")));}
+
+  // chunkservers topology (grouped card, sub-grouped by label)
+  if(css.length){
+    const csNode=c=>{const p=c.hdd_regular_used_percent||0;
+      const maint=c.maintenance_mode&&c.maintenance_mode.indexOf("on")===0;
+      return el("div",{class:"node"},
+        `<div class="nh"><span class="dot ${c.connected?"":"off"}"></span>${esc(c.hostname||c.ip)}:${esc(c.port)}
+           <span class="muted small">${c.connected?esc(c.strver):"down"}</span></div>
+         <div class="line"><span>queue</span><span class="${c.queue_state===3?"red":""}">${esc(c.queue_state_msg||c.queue)}</span></div>
+         <div class="line"><span>free</span><span>${esc(c.hdd_regular_free_human||"—")}</span></div>
+         <div class="line"><span>used</span><span class="${pctClass(p)}">${esc(c.hdd_regular_used_human||"—")} <span class="bar"><i style="width:${Math.min(100,p).toFixed(0)}%;background:${pctColor(p)}"></i></span> ${p.toFixed(1)}%</span></div>
+         ${maint?`<div class="line"><span>maint</span><span class="yellow">${esc(c.maintenance_mode)}</span></div>`:""}`);};
+    // group by label, preserving first-seen order
+    const groups=new Map();
+    css.forEach(c=>{const k=(c.labels_str&&c.labels_str!=="-")?c.labels_str:"no label";
+      if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);});
+    const body=el("div",{style:"padding:10px 12px"});let first=true;
+    groups.forEach((list,label)=>{
+      body.appendChild(el("div",{class:"seclbl",style:first?"":"margin-top:14px"},"label "+label+" ("+list.length+")"));
+      const nodes=el("div",{class:"nodes"});list.forEach(c=>nodes.appendChild(csNode(c)));
+      body.appendChild(nodes);first=false;});
+    w.appendChild(card("Chunkservers ("+css.length+")",body));
+  }
+}
+
+/* ---------- Info ---------- */
+// hcard: a horizontal table (header row + one value row), like the Python GUI.
+function hcard(title,cells){
+  const t=el("table");
+  const hr=el("tr");cells.forEach(c=>hr.appendChild(el("th",{class:c.l?"l":""},esc(c.h))));
+  const thead=el("thead");thead.appendChild(hr);t.appendChild(thead);
+  const tb=el("tbody");const vr=el("tr");
+  cells.forEach(c=>vr.appendChild(el("td",{class:(c.l?"l ":"")+(c.cls||"")},c.html!=null?c.html:esc(c.v))));
+  tb.appendChild(vr);t.appendChild(tb);
+  return card(title,t);
+}
+// ghcard: horizontal table with a two-level grouped header (group row + sub-labels).
+function ghcard(title,groups){
+  const t=el("table");t.className="grp";
+  const gr=el("tr",{class:"grphead"});
+  groups.forEach(grp=>gr.appendChild(el("th",{class:"l",colspan:String(grp.cells.length)},esc(grp.g))));
+  const hr=el("tr");
+  groups.forEach(grp=>grp.cells.forEach(c=>hr.appendChild(el("th",{class:c.l?"l":""},esc(c.h)))));
+  const thead=el("thead");thead.appendChild(gr);thead.appendChild(hr);t.appendChild(thead);
+  const tb=el("tbody");const vr=el("tr");
+  groups.forEach(grp=>grp.cells.forEach(c=>vr.appendChild(el("td",{class:(c.l?"l ":"")+(c.cls||"")},c.html!=null?c.html:esc(c.v)))));
+  tb.appendChild(vr);t.appendChild(tb);
+  return card(title,t);
+}
+// hkPanels: a card with columns of stacked key/value panels (the Python
+// "Chunks housekeeping operations" layout). `columns` is an array of columns,
+// each column an array of [panelTitle, rows] where rows are [label,value,cls].
+function hkPanels(title,columns){
+  const box=el("div",{class:"card"});box.appendChild(el("h2",null,esc(title)));
+  const wrap=el("div",{class:"hk"});
+  columns.forEach(col=>{const c=el("div",{class:"hkcol"});
+    col.forEach(([ptitle,rows])=>{
+      const p=el("div",{class:"hkp"});p.appendChild(el("div",{class:"hkh"},esc(ptitle)));
+      const t=el("table",{class:"kv"});const tb=el("tbody");
+      rows.forEach(([k,v,cls])=>{const tr=el("tr");
+        tr.appendChild(el("td",{class:"l"},esc(k)));
+        tr.appendChild(el("td",{class:cls||""},esc(v)));tb.appendChild(tr);});
+      t.appendChild(tb);p.appendChild(t);c.appendChild(p);});
+    wrap.appendChild(c);});
+  box.appendChild(wrap);return box;
+}
+
+function renderInfo(ds){const w=document.getElementById("tab-info");w.innerHTML="";
+  const g=(ds.info||{}).general;
+  if(g){const up=g.total_space?(g.total_space-g.avail_space)*100/g.total_space:0;const upc=pctClass(up);
+    w.appendChild(hkPanels("Cluster summary",[
+      [["general",[["version",g.strver],["RAM",g.memory_usage_human||"n/a"],
+        ["CPU",g.cpu_usage_percent!=null?g.cpu_usage_percent.toFixed(2)+"%":"n/a"]]]],
+      [["cluster space",[["total",g.total_space_human],
+        ["available",g.avail_space_human,upc],["free",g.free_space_human||"-",upc]]],
+       ["trash",[["space",g.trash_space_human],["files",g.trash_files]]]],
+      [["filesystem objects",[["objects",g.filesystem_objects],["directories",g.directories],["files",g.files]]],
+       ["sustained",[["space",g.sustained_space_human],["files",g.sustained_files]]]],
+      [["chunks",[["chunks",g.chunks],
+        ["% in EC",g.chunks_in_ec_percent!=null?g.chunks_in_ec_percent.toFixed(1)+"%":"-"],
+        ["saved by EC",g.ec_bytes_saved_human||"-"]]],
+       ["metadata",[["last save",g.last_metadata_save_status_txt||"-"]]]],
+    ]));}
+  const ms=(ds.info||{}).masters;
+  if(ms&&ms.length){
+    ms.forEach((m,i)=>{
+      const cpu=m.cpu_usage_percent==null?"-":
+        m.cpu_usage_percent.toFixed(1)+"% ("+(m.cpu_system_percent||0).toFixed(1)+" + "+(m.cpu_user_percent||0).toFixed(1)+")";
+      const ss=m.last_metadata_save_status;const ok=ss!=null&&ss>=0&&ss<=3;
+      const savecls=ss==null?"yellow":(ok?"green":"red");
+      const title="Metadata server (Master)"+(ms.length>1?" — "+m.ip+" ("+m.state+")":"");
+      w.appendChild(hkPanels(title,[
+        [["master",[["ip",m.ip],["version",m.strver],["state",m.state],["local time",m.localtime_str||"-"]]],
+         ["exports",[["checksum",m.exports_checksum||"-"]]]],
+        [["current metadata",[["id",m.metadata_id||"-"],["version",m.metadata_version],
+          ["delay",m.metadata_delay==null?"-":Math.round(m.metadata_delay)+" s"]]],
+         ["resources",[["RAM",m.memory_usage_human||"-"],["CPU (sys+usr)",cpu]]]],
+        [["last metadata save",[["time",m.last_metadata_save_time_str||"-"],
+          ["duration",m.last_metadata_save_duration_human||"-"],
+          ["status",m.last_metadata_save_status_txt||"-",savecls],
+          ["version",m.last_metadata_save_version==null?"-":m.last_metadata_save_version],
+          ["checksum",m.last_metadata_save_checksum||"-"]]]],
+      ]));});}
+  // metadata backup loggers
+  const mls=ds.metaloggers||[];
+  if(mls.length){const t=tbl([{h:"ip/host",l:1},{h:"version"}]);
+    mls.forEach(m=>row(t,[{v:m.hostname||m.ip,l:1},{v:m.strver||"-"}]));
+    w.appendChild(card("Metadata backup loggers",t));}
+  else{const d=el("div",{class:"card"});d.appendChild(el("h2",null,"Metadata backup loggers"));
+    d.appendChild(el("div",{class:"small",style:"padding:10px 12px;color:var(--muted)"},
+      "The cluster has only one metadata server, so no backup metadata records are available."));
+    w.appendChild(d);}
+  // chunk matrix table (knobs + grid + class summary, integrated)
+  if((ds.info||{}).chunks)renderMatrixSection(ds,w);
+
+  // filesystem self-check loop (grouped panels)
+  const sc=(ds.info||{}).self_check;
+  if(sc){
+    const yc=v=>v>0?"yellow":"", rc=v=>v>0?"red":"";
+    const fileRows=[["files",sc.files],
+      ["under-goal files",sc.undergoal_files,yc(sc.undergoal_files)],
+      ["missing files",sc.missing_files,rc(sc.missing_files)]];
+    if(sc.missing_trash_files!=null)fileRows.push(["missing trash",sc.missing_trash_files,rc(sc.missing_trash_files)]);
+    if(sc.missing_sustained_files!=null)fileRows.push(["missing sustained",sc.missing_sustained_files,rc(sc.missing_sustained_files)]);
+    const cd=hkPanels("Filesystem self-check",[
+      [["loop",[["loop start",sc.loop_start_str||"-"],["loop end",sc.loop_end_str||"-"]]]],
+      [["files",fileRows]],
+      [["chunks",[["chunks",sc.chunks],
+        ["under-goal chunks",sc.undergoal_chunks,yc(sc.undergoal_chunks)],
+        ["missing chunks",sc.missing_chunks,rc(sc.missing_chunks)]]]],
+    ]);
+    if(sc.messages)cd.appendChild(el("div",{class:"small",style:"padding:6px 12px;color:var(--yellow)"},esc(sc.messages)));
+    w.appendChild(cd);}
+
+  // missing files/chunks (-SMF) — only shown when something is actually missing
+  const miss=(ds.info||{}).missing||[];
+  if(miss.length){
+    const t=tbl([{h:"path",l:1},{h:"inode"},{h:"index"},{h:"chunk id"},{h:"type of missing chunk",l:1}]);
+    miss.forEach(m=>{const paths=(m.paths&&m.paths.length)?m.paths.join(", "):"-";
+      row(t,[{v:paths,l:1},{v:m.inode},{v:m.index},{v:m.chunkid},{v:m.type_txt||m.type,l:1,cls:"red"}]);});
+    const cd=card("Missing files/chunks",t);
+    cd.querySelector("h2").innerHTML='Missing files/chunks <span class="red">('+miss.length+')</span>';
+    w.appendChild(cd);}
+
+  // chunks housekeeping operations (grouped, like the Python GUI)
+  const co=(ds.info||{}).chunk_operations;
+  if(co&&co.operations){const op=co.operations;const g=k=>op[k]||0;
+    if(co.variant===72){
+      // legacy 72-byte report: compact grouped header
+      const groups=[{g:"loop",cells:[{h:"start",v:co.loop_start_str||"-"},{h:"end",v:co.loop_end_str||"-"}]},
+       {g:"deletions",cells:[{h:"invalid",v:g("del_invalid")},{h:"unused",v:g("del_unused")},
+         {h:"disk clean",v:g("del_dclean")},{h:"over goal",v:g("del_ogoal")}]},
+       {g:"replications",cells:[{h:"under goal",v:g("rep_ugoal")},{h:"wrong labels",v:g("rep_wlab")},
+         {h:"rebalance",v:g("rebalance")}]},
+       {g:"locked",cells:[{h:"unused",v:g("locked_unused")},{h:"used",v:g("locked_used")}]}];
+      w.appendChild(ghcard("Chunks housekeeping operations (last loop)",groups));
+    } else {
+      // 96-byte report: 4 columns of stacked panels, matching the Python layout
+      const columns=[
+        [["Housekeeping loop statistics",[
+          ["Loop start",co.loop_start_str||"-"],["Loop end",co.loop_end_str||"-"],
+          ["Locked unused chunks",g("locked_unused")],["Locked chunks",g("locked_used")],
+          ["Fixed chunks",g("fixed")],["Forced keep mode",g("forcekeep")]]]],
+        [["Chunk copies — deletions",[
+          ["Invalid",g("delete_invalid")],["Removed",g("delete_no_longer_needed")],
+          ["Wrong version",g("delete_wrong_version")],["Excess",g("delete_excess_copy")],
+          ["Marked for removal",g("delete_diskclean_copy")]]],
+         ["Chunk copies — replications",[
+          ["Needed",g("replicate_needed_copy")],["Wrong labels",g("replicate_wronglabels_copy")]]]],
+        [["EC parts — deletions",[
+          ["Duplicated",g("delete_duplicated_ecpart")],["Excess",g("delete_excess_ecpart")],
+          ["Marked for removal",g("delete_diskclean_ecpart")]]],
+         ["EC parts — replications",[
+          ["Duplicated server",g("replicate_dupserver_ecpart")],["Needed",g("replicate_needed_ecpart")],
+          ["Wrong labels",g("replicate_wronglabels_ecpart")],["Recovered",g("recover_ecpart")],
+          ["Calculated checksums",g("calculate_ecchksum")]]]],
+        [["Copies ↔ EC parts",[
+          ["Split: copies → EC parts",g("split_copy_into_ecparts")],
+          ["Join: EC parts → copies",g("join_ecparts_into_copy")]]],
+         ["Replications",[
+          ["Rebalance",g("replicate_rebalance")]]]],
+      ];
+      w.appendChild(hkPanels("Chunks housekeeping operations (last loop)",columns));
+    }}
+
+  // memory usage details (areas as columns, allocated/used as rows)
+  const mem=(ds.info||{}).memory;
+  if(mem){const ORDER=["Chunk_hash","Chunks","CS_lists","Edge_hash","Edges","Node_hash","Nodes","Deleted_nodes","Chunk_tabs","Symlinks","Quota"];
+    let keys=ORDER.filter(k=>mem[k]);
+    Object.keys(mem).forEach(k=>{if(k!=="total"&&keys.indexOf(k)<0)keys.push(k);});
+    if(mem.total)keys.push("total");
+    const t=tbl([{h:"",l:1}].concat(keys.map(k=>({h:k.replace(/_/g," ")}))));
+    row(t,[{v:"allocated",l:1,cls:"muted"}].concat(keys.map(k=>({v:mem[k].allocated_human||"-"}))));
+    row(t,[{v:"used",l:1,cls:"muted"}].concat(keys.map(k=>({v:mem[k].used_human||"-"}))));
+    const totAlloc=(mem.total&&mem.total.allocated)||0;
+    row(t,[{v:"distribution",l:1,cls:"muted"}].concat(keys.map(k=>{
+      if(k==="total")return {v:""};
+      const p=totAlloc?(mem[k].allocated||0)*100/totAlloc:0;
+      return {html:`<span class="bar"><i style="width:${p.toFixed(1)}%;background:var(--blue)"></i></span> <span class="small">${p.toFixed(1)}%</span>`};})));
+    w.appendChild(card("Memory usage details",t));}
+}
+
+// segmented "knob" control
+function seg(lab,opts,curv,cb){
+  const k=el("div",{class:"knob"});k.appendChild(el("div",{class:"lab"},lab));
+  const s=el("div",{class:"seg"});
+  opts.forEach(([v,l])=>{const b=el("button",null,l);if(v===curv)b.className="on";b.onclick=()=>cb(v);s.appendChild(b);});
+  k.appendChild(s);return k;}
+function knobSelect(lab,opts,curv,cb){
+  const k=el("div",{class:"knob"});k.appendChild(el("div",{class:"lab"},lab));
+  const sel=el("select");opts.forEach(([v,l])=>{const o=el("option",{value:v},l);if(v===curv)o.selected=true;sel.appendChild(o);});
+  sel.onchange=()=>cb(sel.value);k.appendChild(sel);return k;}
+
+function matrixKey(){return (matSet==="regular"?"regularchunks":"allchunks")+matView;}
+
+// chunk class table: knobs + target×current grid + coloured class summary, all in one card
+function renderMatrixSection(ds,w){
+  const chAll=(ds.info||{}).chunks;if(!chAll)return;
+  const ch=(matSclass!==-1&&matObj)?matObj:chAll;
+  const key=matrixKey();
+
+  const sec=el("div");                      // wrapper: no overflow clip, tooltip can escape
+  const head=el("div",{class:"mxhead"});
+  head.appendChild(document.createTextNode("Chunk class table"));
+  head.appendChild(tip("Chunks grouped by redundancy. Rows = target (the goal set on the storage class); columns = current (what actually exists now).\n\nRL n = redundancy level: how many copies or EC parts a chunk can lose and still be readable. RL 0 = a single copy, no safety; higher RL = safer.\n\n• On-goal chunks sit on the diagonal (current = target).\n• Cells left of it (yellow) are under-goal — fewer copies than wanted but at least one, so still recoverable; MooseFS is replicating them back up. A chunk down to its last copy is “endangered”.\n• “missing” column (red) = zero copies left: lost / unrecoverable — nothing to replicate from.\n• “deleted” row = chunks of removed files, awaiting cleanup.","Chunk class table"));
+  sec.appendChild(head);
+  const box=el("div",{class:"card"});
+
+  // knobs (replace the original's dials)
+  const bar=el("div",{class:"ctl",style:"padding:10px 12px 0;margin:0"});
+  bar.appendChild(seg("chunks",[["all","All"],["regular","Regular"]],matSet,v=>{matSet=v;renderInfo(ds);}));
+  bar.appendChild(seg("redundancy",[["","Combined"],["_copies","Copies"],["_ec8","EC8 parts"],["_ec4","EC4 parts"]],matView,v=>{matView=v;renderInfo(ds);}));
+  const classes=[["-1","All storage classes"]].concat((ds.storage_classes||[]).map(s=>[String(s.sclassid),s.sclassname]));
+  bar.appendChild(knobSelect("storage class",classes,String(matSclass),v=>{
+    matSclass=parseInt(v);matObj=null;
+    if(matSclass===-1){renderInfo(ds);}
+    else{fetch("/matrix.json?sclassid="+matSclass,{cache:"no-store"}).then(r=>r.json())
+      .then(o=>{matObj=o.error?null:o;renderInfo(ds);}).catch(()=>renderInfo(ds));}
+  }));
+  bar.appendChild(seg("zeros",[[false,"hide"],[true,"show"]],matZeros,v=>{matZeros=v;renderInfo(ds);}));
+  box.appendChild(bar);
+
+  // grid: rows = target redundancy, cols = current redundancy
+  const arr=ch[key]||[];const N=11;
+  const grid=[];for(let i=0;i<N;i++)grid.push(new Array(N).fill(0));
+  arr.forEach(c=>{const tg=parseInt(c.target),cu=parseInt(c.current);if(tg<N&&cu<N)grid[tg][cu]=c.chunks;});
+  const rowsum=grid.map(r=>r.reduce((a,b)=>a+b,0));
+  const colsum=new Array(N).fill(0);for(let g=1;g<N;g++)for(let a=0;a<N;a++)colsum[a]+=grid[g][a];
+  const grand=colsum.reduce((a,b)=>a+b,0);
+  const colLab=a=>a===0?"missing":a>=10?"RL ≥9":"RL "+(a-1);
+  const rowLab=g=>g===0?"deleted":g>=10?"RL ≥9":"RL "+(g-1);
+  // which columns/rows to show: those with data (always keep "missing" col); all if matZeros
+  const colHas=new Array(N).fill(false);for(let a=0;a<N;a++)for(let g=0;g<N;g++)if(grid[g][a])colHas[a]=true;
+  const showCols=[];for(let a=0;a<N;a++)if(matZeros||a===0||colHas[a])showCols.push(a);
+  // always keep the "deleted" row (g===0), like the "missing" column above
+  const showRows=[];for(let g=0;g<N;g++)if(matZeros||g===0||rowsum[g]>0)showRows.push(g);
+  const cols=[{h:"target ↓ \\ current →",l:1}].concat(showCols.map(a=>({h:colLab(a)}))).concat([{h:"all"}]);
+  const t=tbl(cols);
+  showRows.forEach(g=>{const cells=[{v:rowLab(g),l:1,cls:"muted"}];
+    showCols.forEach(a=>{const v=grid[g][a];let cls="";
+      if(v>0){if(a===0)cls="red";else if(a<g)cls="yellow";else if(a>g)cls="blue";else cls="green";}
+      cells.push({v:v?v:"",cls});});
+    cells.push({v:rowsum[g]?rowsum[g]:"",cls:"muted"});row(t,cells);});
+  // "all 1+" totals row (sum over target ≥ 1)
+  const totcells=[{v:"all 1+",l:1,cls:"muted"}];
+  showCols.forEach(a=>{const v=colsum[a];totcells.push({v:v?v:"",cls:(a===0&&v>0)?"red":"muted"});});
+  totcells.push({v:grand?grand:"",cls:"muted"});row(t,totcells);
+  const tw=el("div",{class:"tw"});tw.appendChild(t);box.appendChild(tw);
+
+  // coloured class summary for the selected matrix (the Python "legend" counts)
+  const s=(ch.summary||{})[key]||{};
+  const STATES=[["missing","missing","red"],["endangered","endangered","yellow"],["undergoal","undergoal","yellow"],
+    ["stable","stable","green"],["overgoal","overgoal","blue"],["pending_deletion","pending deletion",""],["ready_to_remove","to be removed",""]];
+  const sumdiv=el("div",{class:"ctl",style:"padding:8px 12px;margin:0;flex-wrap:wrap"});
+  STATES.forEach(([k,lbl,col])=>{const v=s[k]||0;
+    sumdiv.appendChild(el("span",{class:"small",style:"margin-right:16px"},
+      esc(lbl)+': <b class="'+((v>0&&col)?col:"")+'">'+v+'</b>'));});
+  box.appendChild(sumdiv);
+
+  sec.appendChild(box);
+  w.appendChild(sec);
+}
+
+function usedCell(used,total,human,totalHuman){const p=total?used*100/total:0;
+  const cls=pctClass(p);
+  return {html:`<div>${esc(human)} <span class="muted">/ ${esc(totalHuman||"—")}</span> <span class="${cls}">${p.toFixed(1)}%</span></div>`+
+    `<div class="bar" style="display:block;width:auto;height:6px;margin:3px 0 0"><i style="width:${Math.min(100,p).toFixed(0)}%;background:${pctColor(p)}"></i></div>`};}
+
+function renderCS(ds){const w=document.getElementById("tab-cs");w.innerHTML="";
+  const a=ds.chunkservers||[];
+  const cols=[{h:"id"},{h:"ip/host",l:1},{h:"port"},{h:"version"},{h:"labels"},{h:"queue"},{h:"queue state",l:1},
+    {h:"maintenance"},{h:"reg chunks"},{h:"regular used / total / %"},
+    {h:"mfr status",l:1},{h:"mfr chunks"},{h:"removal used / total / %"}];
+  const mkRow=(t,c)=>{const conn=c.connected;
+    const ver=conn?esc(c.strver):'<span class="muted">disconnected</span>';
+    const mfr=conn&&c.hdd_removal_total>0;
+    row(t,[{v:c.csid},{v:(c.hostname||c.ip),l:1},{v:c.port},{html:ver},{v:c.labels_str},
+      {v:c.queue_cgi||c.queue},{v:c.queue_state_msg||"-",l:1,cls:(c.queue_state_msg&&c.queue_state_msg.toLowerCase()!=="normal")?"yellow":""},
+      {v:c.maintenance_mode,cls:c.maintenance_mode&&c.maintenance_mode.indexOf("on")===0?"yellow":""},
+      {v:c.hdd_regular_chunks},
+      conn?usedCell(c.hdd_regular_used,c.hdd_regular_total,c.hdd_regular_used_human,c.hdd_regular_total_human):{v:"-"},
+      {v:c.hdd_removal_stat,l:1,cls:(c.hdd_removal_stat&&c.hdd_removal_stat.indexOf("NOT")===0)?"yellow":""},
+      {v:mfr?c.hdd_removal_chunks:"-"},
+      mfr?usedCell(c.hdd_removal_used,c.hdd_removal_total,c.hdd_removal_used_human,c.hdd_removal_total_human):{v:"-"}]);};
+  // group by label (preserving first-seen order); one card-table per label
+  const groups=new Map();
+  a.forEach(c=>{const k=(c.labels_str&&c.labels_str!=="-")?c.labels_str:"no label";
+    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);});
+  // single filter box across all group tables
+  const tables=[];
+  const inp=el("input",{type:"search",placeholder:"filter chunkservers…"});inp.value=filterState["cs"]||"";
+  const applyFilter=()=>{const q=(filterState["cs"]||"").toLowerCase();
+    tables.forEach(t=>[...t.tBodies[0].rows].forEach(r=>{r.style.display=(!q||r.textContent.toLowerCase().includes(q))?"":"none";}));};
+  inp.oninput=()=>{filterState["cs"]=inp.value;applyFilter();};
+  const bar=el("div",{class:"ctl"});bar.appendChild(inp);w.appendChild(bar);
+  groups.forEach((list,label)=>{
+    const t=tbl(cols);list.forEach(c=>mkRow(t,c));tables.push(t);
+    makeSortable(t,"cs-"+label);
+    const c=card("label "+label+" ("+list.length+")",t);c.classList.add("resp");w.appendChild(c);});
+  applyFilter();}
+
+let hdPeriod=0, hdTime="max";  // 0=last min,1=last hour,2=last day ; max|avg
+let hdFilter="ALL";  // ALL | ERR (errors only) | NOK (status!=ok) | "ip:port" (single CS)
+function usToStr(us){if(us==null)return"-";if(us<1000)return us+" µs";
+  if(us<1e6)return (us/1000).toFixed(us<10000?2:1)+" ms";return (us/1e6).toFixed(2)+" s";}
+function renderDisks(ds){const w=document.getElementById("tab-disks");w.innerHTML="";
+  let a=ds.disks||[];
+  // filter (python: All disks / errors only / status other than ok / single CS)
+  const hasErr=h=>{const s=h.last_error_time_str;return s&&s!=="no errors"&&s!=="-";};
+  if(hdFilter==="ERR")a=a.filter(hasErr);
+  else if(hdFilter==="NOK")a=a.filter(h=>(h.status_str||"").toLowerCase()!=="ok");
+  else if(hdFilter!=="ALL")a=a.filter(h=>(h.ip+":"+h.port)===hdFilter);
+  // controls
+  const ctl=el("div",{class:"ctl"});
+  ctl.appendChild(el("span",{class:"small"},"show:"));
+  const fsel=el("select");
+  fsel.style.cssText="background:var(--bg0);border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:4px 8px;cursor:pointer";
+  [["ALL","all disks"],["ERR","with errors only"],["NOK","status other than ok"]].forEach(([v,l])=>fsel.appendChild(el("option",{value:v},l)));
+  (ds.chunkservers||[]).filter(c=>c.connected).forEach(c=>{const v=c.ip+":"+c.port;
+    fsel.appendChild(el("option",{value:v},(c.hostname||c.ip)+":"+c.port));});
+  fsel.value=hdFilter;if(fsel.selectedIndex<0){hdFilter="ALL";fsel.value="ALL";}
+  fsel.onchange=()=>{hdFilter=fsel.value;renderDisks(ds);};
+  ctl.appendChild(fsel);
+  ctl.appendChild(tip("Filter the disk list:\n• all disks — every disk on every chunkserver\n• with errors only — disks with a recorded last-error time\n• status other than ok — damaged / marked-for-removal / scanning\n• <host:port> — only the disks of that one chunkserver","Disk filter"));
+  ctl.appendChild(el("span",{class:"small",style:"margin-left:10px"},"I/O period:"));
+  [["0","last minute"],["1","last hour"],["2","last day"]].forEach(([v,l])=>{
+    const b=el("button",null,l);if(parseInt(v)===hdPeriod)b.className="active";
+    b.style.cssText="background:var(--bg0);border:1px solid var(--line);color:"+(parseInt(v)===hdPeriod?"var(--fg)":"var(--muted)")+";border-radius:6px;padding:4px 10px;cursor:pointer";
+    b.onclick=()=>{hdPeriod=parseInt(v);renderDisks(ds);};ctl.appendChild(b);});
+  ctl.appendChild(el("span",{class:"small",style:"margin-left:10px"},"op time:"));
+  [["max","max"],["avg","avg"]].forEach(([v,l])=>{
+    const b=el("button",null,l);b.style.cssText="background:var(--bg0);border:1px solid var(--line);color:"+(v===hdTime?"var(--fg)":"var(--muted)")+";border-radius:6px;padding:4px 10px;cursor:pointer";
+    b.onclick=()=>{hdTime=v;renderDisks(ds);};ctl.appendChild(b);});
+  w.appendChild(ctl);
+
+  const t=tbl([{h:"ip:port:path",l:1},{h:"chunks"},{h:"last error",l:1},{h:"status",l:1},
+    {h:"read"},{h:"write"},{h:"r time"},{h:"w time"},{h:"fsync"},
+    {h:"r ops"},{h:"w ops"},{h:"f ops"},{h:"used / total / %"}]);
+  const p=hdPeriod, tk=hdTime==="avg"?"_avg":"_max";
+  a.forEach(h=>{
+    const dmg=(h.status_str||"").match(/damaged|invalid/);
+    const errd=h.last_error_time_str&&h.last_error_time_str!=="no errors"&&h.last_error_time_str!=="-";
+    const io=h.io||{};const g=(k)=>{const x=io[k];return x?x[p]:null;};
+    row(t,[{v:h.ip_path,l:1},{v:h.chunks},{v:h.last_error_time_str,l:1,cls:errd?"red":""},
+      {v:h.status_str,l:1,cls:dmg?"red":(h.status_str==="ok"?"green":"")},
+      {v:(io.read_bw_human?io.read_bw_human[p]:"-")},{v:(io.write_bw_human?io.write_bw_human[p]:"-")},
+      {v:usToStr(g("read_time"+tk))},{v:usToStr(g("write_time"+tk))},{v:usToStr(g("fsync_time"+tk))},
+      {v:g("read_ops")},{v:g("write_ops")},{v:g("fsync_ops")},
+      h.used==null?{v:(h.scan_progress!=null?"scan "+Math.round(h.scan_progress)+"%":"-")}:usedCell(h.used,h.total,h.used_human,h.total_human)]);
+  });
+  addTableTools(w,t,"disks","filter disks…");
+  const c=card("Disks ("+a.length+")",t);c.classList.add("resp");w.appendChild(c);}
+
+function renderExports(ds){const w=document.getElementById("tab-exports");w.innerHTML="";
+  const a=ds.exports||[];const t=tbl([{h:"ip from",l:1},{h:"ip to",l:1},{h:"path",l:1},{h:"minver"},{h:"ro/rw"},{h:"restrict"},{h:"admin"},{h:"sclasses"}]);
+  a.forEach(e=>row(t,[{v:e.ip_range_from,l:1},{v:e.ip_range_to,l:1},{v:e.path,l:1},{v:e.minver},
+    {v:e.access_rw?"rw":"ro",cls:e.access_rw?"":"yellow"},{v:e.restricted?"yes":"no"},{v:e.admin==null?"-":(e.admin?"yes":"no")},
+    {v:e.allowed_storage_classes_str}]));
+  w.appendChild(card("Exports ("+a.length+")",t));}
+
+// Mount tab: one tab with sub-views (like the python GUI): Parameters /
+// Operations / Open files and locks. The three builders write into a shared body.
+let mountView="params";
+function renderMounts(ds){const w=document.getElementById("tab-mounts");w.innerHTML="";
+  const nav=el("div",{class:"ctl"});
+  nav.appendChild(seg("view",[["params","Parameters"],["operations","Operations"],["openfiles","Open files and locks"]],
+    mountView,v=>{mountView=v;renderMounts(ds);}));
+  w.appendChild(nav);
+  const body=el("div");w.appendChild(body);
+  if(mountView==="operations")mountOperations(ds,body);
+  else if(mountView==="openfiles")mountOpenFiles(ds,body);
+  else mountParams(ds,body);}
+
+function mountParams(ds,w){
+  const all=ds.mounts||[];
+  const act=all.filter(s=>s.connected), inact=all.filter(s=>!s.connected);
+  // active: full columns incl. socket count; inactive: same layout, last col = expiry countdown (like CLI -SMS)
+  const actCols=[{h:"session",l:1},{h:"host",l:1},{h:"mount point",l:1},{h:"version"},{h:"path",l:1},{h:"ro/rw"},{h:"open files"},{h:"conns"}];
+  const inaCols=[{h:"session",l:1},{h:"ip/host",l:1},{h:"mount point",l:1},{h:"version"},{h:"path",l:1},{h:"ro/rw"},{h:"open files"},{h:"expires"}];
+  const cells=s=>[{v:s.session_id_str,l:1},{v:s.hostname,l:1},{v:s.mount_point,l:1},{v:s.strver||"-"},
+    {v:s.path,l:1},{v:s.access_rw?"rw":"ro"},{v:s.open_files},
+    {cls:s.connected?"":"muted",html:s.connected?String(s.number_of_sockets):s.seconds_to_expire+'s'}];
+  const ta=tbl(actCols); act.forEach(s=>row(ta,cells(s)));
+  addTableTools(w,ta,"mounts","filter active mounts…");
+  w.appendChild(card("Active mounts ("+act.length+")",ta));
+  if(inact.length){
+    const ti=tbl(inaCols); inact.forEach(s=>row(ti,cells(s)));
+    addTableTools(w,ti,"imounts","filter inactive mounts…");
+    w.appendChild(card("Inactive mounts ("+inact.length+")",ti));
+  }}
+
+function mountOpenFiles(ds,w){
+  const a=ds.openfiles||[];
+  const t=tbl([{h:"session",l:1},{h:"ip/host",l:1},{h:"mount point",l:1},{h:"inode"},{h:"path",l:1}]);
+  a.forEach(f=>{const paths=(f.paths&&f.paths.length)?f.paths.map(esc).join("<br>"):"";
+    row(t,[{v:f.session_id,l:1},{v:f.hostname||f.ip,l:1},{v:f.mount_point,l:1},{v:f.inode},
+      paths?{l:1,html:paths}:{v:"-",l:1,cls:"muted"}]);});
+  addTableTools(w,t,"openfiles","filter open files…");
+  w.appendChild(card("Open files ("+a.length+")",t));}
+
+// per-session operation counters (-SMO). Wide table: keep it horizontally
+// scrollable (card wraps it in .tw) rather than stacking into cards.
+const MO_KEYS=["statfs","getattr","setattr","lookup","mkdir","rmdir","symlink","readlink",
+  "mknod","unlink","rename","link","readdir","open","rchunk","wchunk","read","write","fsync",
+  "snapshot","truncate","getxattr","setxattr","getfacl","setfacl","create","lock","meta"];
+let moHour="stats_last_hour";  // last vs current hour, like the CLI -m
+function mountOperations(ds,w){
+  const a=ds.operations||[];
+  const ctl=el("div",{class:"ctl"});
+  ctl.appendChild(seg("hour",[["stats_last_hour","last hour"],["stats_current_hour","current hour"]],
+    moHour,v=>{moHour=v;renderMounts(ds);}));
+  w.appendChild(ctl);
+  const sample=a.length?(a[0][moHour]||{}):{};
+  const keys=MO_KEYS.filter(k=>k in sample);
+  const cols=[{h:"host",l:1},{h:"mount point",l:1}].concat(keys.map(k=>({h:k}))).concat([{h:"total"}]);
+  const t=tbl(cols);
+  a.forEach(s=>{const st=s[moHour]||{};
+    row(t,[{v:s.hostname,l:1},{v:s.mount_point,l:1}]
+      .concat(keys.map(k=>({v:st[k]||0,cls:st[k]?"":"muted"})))
+      .concat([{v:st.total||0}]));});
+  addTableTools(w,t,"operations","filter mounts…");
+  w.appendChild(card("Mount operations ("+a.length+") · "+(moHour==="stats_last_hour"?"last hour":"current hour"),t));}
+
+let scCounters=true;  // storage-classes: show chunk counters
+let scUnused=false;   // storage-classes: show unused (empty) classes too
+function parseRL(s){  // "COPIES: 1 (1+0)" -> {level:"0",format:"1 copy"} ; "EC 4+1" -> {level:"1",format:"EC 4+1"}
+  let m=/EC\s+(\d+)\+(\d+)/.exec(s||"");
+  if(m)return {level:m[2],format:"EC "+m[1]+"+"+m[2]};
+  m=/COPIES:\s*(\d+)\s*\(1\+(\d+)\)/.exec(s||"");
+  if(m){const n=+m[1];return {level:m[2],format:n===1?"1 copy":n+" copies"};}
+  return {level:"-",format:s||"-"};
+}
+function renderSclass(ds){const w=document.getElementById("tab-sclass");w.innerHTML="";
+  const all=ds.storage_classes||[];
+  const isUsed=s=>(s.files||0)>0||(s.dirs||0)>0;
+  const a=scUnused?all:all.filter(isUsed);
+  const hidden=all.length-a.length;
+  const egp=a.length>0 && a[0].priority!=null;
+  let anyEC=false;
+  a.forEach(s=>(s.states||[]).forEach(st=>{
+    if((st.chunks_undergoal_ec||0)||(st.chunks_exactgoal_ec||0)||(st.chunks_overgoal_ec||0)||/EC/.test(st.redundancy_level_str||""))anyEC=true;}));
+  const ecN=anyEC?2:1;
+
+  const ctl=el("div",{class:"ctl"});
+  ctl.appendChild(seg("counters",[[true,"show"],[false,"hide"]],scCounters,v=>{scCounters=v;renderSclass(ds);}));
+  ctl.appendChild(seg("unused classes",[[false,"hide"],[true,"show"]],scUnused,v=>{scUnused=v;renderSclass(ds);}));
+  w.appendChild(ctl);
+
+  const t=el("table");t.className="scls";
+  // grouped header (row of groups + row of leaf columns)
+  const groups=[["storage class",egp?6:4],["inodes",2],["states transitions",4],["default match",1],
+    ["state",2],["redundancy",3],["storage",2]];
+  if(scCounters)groups.push(["under goal",ecN],["stable",ecN],["over goal",ecN]);
+  const g1=el("tr",{class:"grphead"});
+  groups.forEach(([nm,sp])=>g1.appendChild(el("th",{class:"l",colspan:String(sp)},esc(nm))));
+  const L=[{h:"#"},{h:"id"},{h:"name",l:1}];
+  if(egp)L.push({h:"join prio"},{h:"export grp"});
+  L.push({h:"admin"},{h:"files"},{h:"dirs"},{h:"mode",l:1},{h:"delay"},{h:"min size"},{h:"min trash"},
+    {h:"default mode",l:1},{h:"state mode",l:1},{h:"state",l:1},{h:"level"},{h:"format",l:1},{h:"achievable"},
+    {h:"labels",l:1},{h:"distribution",l:1});
+  if(scCounters){const cc=anyEC?["copy","EC","copy","EC","copy","EC"]:["copy","copy","copy"];cc.forEach(h=>L.push({h}));}
+  const g2=el("tr");L.forEach(c=>g2.appendChild(el("th",{class:c.l?"l":""},esc(c.h))));
+  const thead=el("thead");thead.appendChild(g1);thead.appendChild(g2);t.appendChild(thead);
+
+  const tb=el("tbody");t.appendChild(tb);
+  a.forEach((s,idx)=>{
+    const states=(s.states&&s.states.length)?s.states:[{name:"-",defined:false}];
+    const n=states.length;
+    states.forEach((st,i)=>{
+      const tr=el("tr");
+      const clFirst=(v,l)=>tr.appendChild(el("td",{rowspan:String(n),class:l?"l":""},esc(v)));
+      if(i===0){
+        clFirst(idx+1);clFirst(s.sclassid);clFirst(s.sclassname,1);
+        if(egp){clFirst(s.priority==null?"-":s.priority);clFirst(s.export_group==null?"-":s.export_group);}
+        clFirst(s.admin_only?"YES":"NO");clFirst(s.files);clFirst(s.dirs);
+      }
+      const def=st.defined,mc=def?"":"muted",rl=parseRL(st.redundancy_level_str),ff=st.can_be_fulfilled_str;
+      const dist=(st.uniqmask_str&&st.uniqmask_str!=="-")?st.uniqmask_str:"random";
+      const cell=(v,l,cls)=>tr.appendChild(el("td",{class:(l?"l ":"")+(cls!=null?cls:mc)},esc(v)));
+      const isArch=st.name==="ARCHIVE",isTrash=st.name==="TRASH";
+      cell(isArch?(s.arch_mode_str||"-"):"-",1,isArch?undefined:"muted");
+      cell(isArch?(s.arch_delay_str||"-"):"-",0,isArch?undefined:"muted");
+      cell(isArch?(s.arch_min_size_human||"-"):"-",0,isArch?undefined:"muted");
+      cell(isTrash?(s.min_trashretention_str||"-"):"-",0,isTrash?undefined:"muted");
+      if(i===0) clFirst(s.labels_mode_str||"-",1);
+      cell(def?(st.labels_mode_str||"-"):"-",1);
+      cell(st.name,1,mc);
+      cell(def?rl.level:"-");
+      cell(def?rl.format:"-",1);
+      cell(def?ff:"-",0,def?(ff==="YES"?"green":ff==="NO"?"red":"yellow"):"muted");
+      cell(def?(st.labels_str||"-"):"-",1);
+      cell(def?dist:"-",1);
+      if(scCounters){const num=(x,col)=>tr.appendChild(el("td",{class:def?((x>0&&col)?col:""):"muted"},esc(def?(x||0):"-")));
+        num(st.chunks_undergoal_copy,"yellow");if(anyEC)num(st.chunks_undergoal_ec,"yellow");
+        num(st.chunks_exactgoal_copy,"");if(anyEC)num(st.chunks_exactgoal_ec,"");
+        num(st.chunks_overgoal_copy,"blue");if(anyEC)num(st.chunks_overgoal_ec,"blue");}
+      tb.appendChild(tr);
+    });
+  });
+  w.appendChild(card("Storage classes ("+a.length+(hidden?" of "+all.length:"")+")",t));
+
+  // override patterns
+  const pa=ds.patterns||[];
+  if(pa.length){const pt=tbl([{h:"pattern",l:1},{h:"euid"},{h:"egid"},{h:"priority"},{h:"storage class",l:1},{h:"trash retention"},{h:"eattr",l:1}]);
+    pa.forEach(p=>row(pt,[{v:p.pattern,l:1},{v:p.euid},{v:p.egid},{v:p.priority},
+      {v:p.storage_class_name||"-",l:1},{v:p.trash_retention_human||"-"},{v:p.eattr_str||"-",l:1}]));
+    w.appendChild(card("Override patterns ("+pa.length+")",pt));}
+}
+
+function renderQuotas(ds){const w=document.getElementById("tab-quotas");w.innerHTML="";
+  const a=ds.quotas||[];if(!a.length){w.appendChild(card("Quotas",el("div",{class:"small",style:"padding:10px"},"no quotas defined")));return;}
+  const t=tbl([{h:"path",l:1},{h:"grace"},{h:"expire"},{h:"inodes"},{h:"length"},{h:"size"},{h:"real size"}]);
+  a.forEach(q=>row(t,[{v:q.path,l:1},{v:q.grace_period_str},{v:q.time_to_expire_str||"-",cls:q.time_to_expire_str==="expired"?"red":""},
+    {v:q.current_quota_inodes},{v:q.current_quota_length_human},{v:q.current_quota_size_human},{v:q.current_quota_realsize_human}]));
+  w.appendChild(card("Active quotas ("+a.length+")",t));}
+
+// File info: on-demand lookup (NOT part of the periodic refresh) — box -> /fileinfo.json
+function renderFileinfo(d){
+  const area=document.getElementById("fiArea");area.innerHTML="";
+  if(!d)return;
+  if(d.error){area.appendChild(el("div",{class:"err"},esc((d.path?d.path+": ":"")+d.error)));return;}
+  const chunks=d.chunks||[];
+  const nco=chunks.reduce((a,c)=>a+((c.copies||[]).length),0);
+  const t=el("table");const head=el("tr");
+  [["chunk",0],["chunk id",1],["ver",0],["mtime",0],["copy / part",1],["chunkserver",1],["status",0],["disk path",1]]
+    .forEach(([h,l])=>head.appendChild(el("th",l?{class:"l"}:null,esc(h))));
+  const thead=el("thead");thead.appendChild(head);t.appendChild(thead);
+  const tb=el("tbody");
+  chunks.forEach(c=>{
+    const cps=c.copies||[];const n=Math.max(1,cps.length);
+    const mt=c.mtime?new Date(c.mtime*1000).toLocaleString():"-";
+    const span=(v,l)=>el("td",{rowspan:String(n),class:l?"l":""},esc(v));
+    if(cps.length===0){
+      const tr=el("tr");
+      tr.appendChild(span(c.index,0));tr.appendChild(span(c.id,1));tr.appendChild(span(c.version,0));tr.appendChild(span(mt,0));
+      const td=el("td",{colspan:"4",class:"l red"},"no valid copies !!!");tr.appendChild(td);tb.appendChild(tr);return;
+    }
+    cps.forEach((cp,i)=>{
+      const tr=el("tr");
+      if(i===0){tr.appendChild(span(c.index,0));tr.appendChild(span(c.id,1));tr.appendChild(span(c.version,0));tr.appendChild(span(mt,0));}
+      tr.appendChild(el("td",{class:"l"},esc(cp.label||("copy "+(i+1)))));
+      tr.appendChild(el("td",{class:"l"},esc(cp.ip+":"+cp.port)));
+      tr.appendChild(el("td",{class:cp.status==="VALID"?"green":"yellow"},esc(cp.status)));
+      tr.appendChild(el("td",{class:"l"},esc(cp.path||"-")));
+      tb.appendChild(tr);
+    });
+  });
+  t.appendChild(tb);
+  area.appendChild(card(d.path+" — inode "+d.inode+", "+chunks.length+" chunk(s), "+nco+" copies/parts",t));
+}
+// show chunk details for an exact MFS path
+function fiShow(path){
+  document.getElementById("fiPath").value=path;
+  const info=document.getElementById("fiInfo");info.textContent="looking up…";
+  fetch("/fileinfo.json?path="+encodeURIComponent(path),{cache:"no-store"})
+    .then(r=>r.json()).then(d=>{info.textContent="";renderFileinfo(d);})
+    .catch(e=>{info.textContent="request failed";});
+}
+// search a bare name across the tree, list matches
+function renderFindResults(d){
+  const area=document.getElementById("fiArea");area.innerHTML="";
+  if(d.error){area.appendChild(el("div",{class:"err"},esc(d.error)));return;}
+  const m=d.matches||[];
+  if(!m.length){area.appendChild(el("div",{class:"small",style:"padding:10px"},
+    "no file named “"+esc(d.name)+"” (scanned "+d.scanned+" dir"+(d.truncated?", truncated — refine":"")+")"));return;}
+  if(m.length===1&&m[0].type==="file"){fiShow(m[0].path);return;}   // unique file -> straight to details
+  const t=el("table");const head=el("tr");
+  ["#","path","type",""].forEach((h,i)=>head.appendChild(el("th",i===1?{class:"l"}:null,esc(h))));
+  const thead=el("thead");thead.appendChild(head);t.appendChild(thead);
+  const tb=el("tbody");
+  m.forEach((x,i)=>{const tr=el("tr");
+    tr.appendChild(el("td",null,String(i+1)));
+    tr.appendChild(el("td",{class:"l"},esc(x.path)));
+    tr.appendChild(el("td",{class:x.type==="dir"?"muted":""},esc(x.type)));
+    const ac=el("td");
+    if(x.type==="file"){const btn=el("button",null,"show chunks");btn.onclick=()=>fiShow(x.path);ac.appendChild(btn);}
+    tr.appendChild(ac);
+    tb.appendChild(tr);});
+  t.appendChild(tb);
+  area.appendChild(card(m.length+" files matching “"+d.name+"” (scanned "+d.scanned+" dir"+(d.truncated?", truncated":"")+")",t));
+}
+function fiLookup(){
+  const p=(document.getElementById("fiPath").value||"").trim();
+  const info=document.getElementById("fiInfo");
+  if(!p){document.getElementById("fiArea").innerHTML="";info.textContent="";return;}
+  const hasGlob=/[*?]/.test(p);
+  if(p[0]==="/"&&!hasGlob){fiShow(p);return;}        // absolute MFS path -> exact details
+  const name=hasGlob?p.replace(/.*\//,""):p;         // wildcard matches the basename only
+  info.textContent="searching…";                     // name / wildcard -> recursive search
+  fetch("/findfile.json?name="+encodeURIComponent(name),{cache:"no-store"})
+    .then(r=>r.json()).then(d=>{info.textContent="";renderFindResults(d);})
+    .catch(e=>{info.textContent="request failed";document.getElementById("fiArea").innerHTML="";});
+}
+document.getElementById("fiGo").onclick=fiLookup;
+document.getElementById("fiPath").addEventListener("keydown",e=>{if(e.key==="Enter")fiLookup();});
+
+async function load(){
+  try{
+    const r=await fetch("/data.json",{cache:"no-store"});const d=await r.json();lastData=d;
+    document.getElementById("status").textContent="connected";document.getElementById("status").style.color="var(--green)";
+    document.getElementById("ver").textContent=d.version||"";
+    document.getElementById("clock").textContent=new Date().toLocaleTimeString();
+    const errs=document.getElementById("errors");errs.innerHTML="";
+    (d.errors||[]).forEach(e=>errs.appendChild(el("div",{class:"err"},esc(e))));
+    const ds=d.dataset||{};
+    renderStatus(ds,d);renderInfo(ds);renderCS(ds);renderDisks(ds);
+    renderExports(ds);renderMounts(ds);renderSclass(ds);renderQuotas(ds);
+    if(cur==="charts")drawChart();
+  }catch(e){document.getElementById("status").textContent="error";document.getElementById("status").style.color="var(--red)";}
+}
+
+function setRefresh(){const s=parseInt(document.getElementById("refresh").value,10);
+  if(timer){clearInterval(timer);timer=null;}if(s>0)timer=setInterval(load,s*1000);}
+document.getElementById("refresh").onchange=setRefresh;
+
+/* ---- charts ---- */
+// Full curated chart list, mirroring the python mfsgui Charts tab. Grouped by
+// optgroup for a usable dropdown. Single-series (one line per card): combined
+// python charts (cpu sys+user, memory rss+virt, space used+total, deletions
+// ok/err, rebalance hs+ls...) are exposed as their component series. Every name
+// here maps to a raw chart in charts.c (mc_list / cc_list).
+const MASTER_CHARTS=[
+  ["Combined (stacked)",[["@cpu","CPU (system+user)"],["@memory","RAM (rss+virtual)"],
+    ["@space","RAW space (used/total)"],["@chunks","chunks (EC8+EC4+COPY)"]]],
+  ["CPU & memory",[["cpu","CPU usage (sys+user)"],["ucpu","CPU user"],["scpu","CPU system"],
+    ["memoryrss","RAM (RSS)"],["memoryvirt","RAM (virtual)"]]],
+  ["Space & objects",[["usedspace","RAW used space"],["totalspace","RAW total space"],
+    ["udiff","space usage spread"],["fileobjects","file objects"],["metaobjects","meta objects"]]],
+  ["Chunks (counts)",[["chunksec8","chunks EC8"],["chunksec4","chunks EC4"],["chunkscopy","chunks COPY"],
+    ["chregdanger","reg endangered"],["chregunder","reg undergoal"],
+    ["challdanger","all endangered"],["challunder","all undergoal"]]],
+  ["Chunk operations",[["delete","deletions (attempts)"],["delete_ok","deletions ok"],["delete_err","deletions err"],
+    ["replicate","replications (attempts)"],["replicate_ok","replications ok"],["replicate_err","replications err"],
+    ["create","creations (attempts)"],["create_ok","creations ok"],["create_err","creations err"],
+    ["change","internal operations"],["change_ok","internal ops ok"],["change_err","internal ops err"],
+    ["split_ok","splits ok"],["split_err","splits err"]]],
+  ["Servers",[["servers","chunkservers (all)"],["mdservers","disconnected (maintenance)"],["dservers","disconnected"]]],
+  ["Traffic",[["bytesread","from cluster (data+ovh)"],["byteswrite","to cluster (data+ovh)"],
+    ["mountbytrcvd","from cluster (data)"],["mountbytsent","to cluster (data)"],
+    ["prcvd","packets received"],["psent","packets sent"],["brcvd","bytes received"],["bsent","bytes sent"]]],
+  ["Filesystem operations",[["statfs","statfs"],["getattr","getattr"],["setattr","setattr"],["lookup","lookup"],
+    ["mkdir","mkdir"],["rmdir","rmdir"],["symlink","symlink"],["readlink","readlink"],["mknod","mknod"],
+    ["unlink","unlink"],["rename","rename"],["link","link"],["readdir","readdir"],["open","open"],
+    ["read","read"],["write","write"],["fsync","fsync"],["truncate","truncate"],["createobj","create"],
+    ["lock","lock"],["snapshot","snapshot"],["getxattr","getxattr"],["setxattr","setxattr"],
+    ["getfacl","getfacl"],["setfacl","setfacl"],["meta","meta ops"]]],
+];
+const CS_CHARTS=[
+  ["Combined (stacked)",[["@cpu","CPU (system+user)"],["@memory","RAM (rss+virtual)"],
+    ["@space","space (used/total)"],["@chunks","chunks (EC8+EC4+COPY)"],
+    ["@rebalance","internal rebalance (low+high)"]]],
+  ["CPU & memory",[["cpu","CPU usage (sys+user)"],["ucpu","CPU user"],["scpu","CPU system"],
+    ["memoryrss","RAM (RSS)"],["memoryvirt","RAM (virtual)"],["load","load (queue)"]]],
+  ["Space & chunks",[["usedspace","used space"],["totalspace","total space"],["udiff","disk usage spread"],
+    ["copychunks","chunks COPY"],["ec4chunks","chunks EC4"],["ec8chunks","chunks EC8"],
+    ["hddok","disks working"],["hddmfr","disks marked-for-removal"],["hdddmg","disks damaged"]]],
+  ["Chunk operations",[["repl","replications"],["create","creations"],["delete","deletions"],
+    ["change","internal operations"],["movehs","rebalance (high speed)"],["movels","rebalance (low speed)"],
+    ["split","splits"]]],
+  ["Traffic",[["masterin","from master"],["masterout","to master"],
+    ["csservin","from clients (csserv)"],["csservout","to clients (csserv)"],
+    ["csrepin","from replicator"],["csrepout","to replicator"],
+    ["databytesr","bytes read (data)"],["databytesw","bytes write (data)"],
+    ["hdrbytesr","bytes read (hdr)"],["hdrbytesw","bytes write (hdr)"]]],
+  ["Disk operations",[["hlopr","high-level reads"],["hlopw","high-level writes"],
+    ["datallopr","low-level reads (data)"],["datallopw","low-level writes (data)"],
+    ["hdrllopr","low-level reads (hdr)"],["hdrllopw","low-level writes (hdr)"],
+    ["rtime","read time"],["wtime","write time"]]],
+];
+function fillChartNames(){const scope=document.getElementById("chScope").value;
+  const sel=document.getElementById("chName");sel.innerHTML="";
+  (scope==="cs"?CS_CHARTS:MASTER_CHARTS).forEach(([grp,items])=>{
+    const og=el("optgroup");og.label=grp;
+    items.forEach(([v,l])=>og.appendChild(el("option",{value:v},l)));
+    sel.appendChild(og);});}
+document.getElementById("chScope").onchange=()=>{fillChartNames();drawChart();};fillChartNames();
+document.getElementById("chName").onchange=drawChart;
+document.getElementById("chRange").onchange=drawChart;
+document.getElementById("chHost").onchange=drawChart;
+document.getElementById("chGo").onclick=drawChart;
+
+// per range [minute,6min,30min,day], a point count that spans roughly
+// [6h, 1 day, 1 week, 1 year] (server caps to what it actually retains).
+const CH_COUNTS=[360,240,336,365];
+
+// Stacked "combined" charts (value prefixed "@"): fetch the component charts
+// (all valid single charts already) and pile them in one filled plot per target.
+// diff=false → cumulative sum (cpu sys+user, chunks ec8+ec4+copy, rebalance ls+hs);
+// diff=true  → nested/contained, the bigger holds the smaller (rss⊂virt, used⊂total).
+const COMBINED={
+  master:{
+    cpu:   {title:"CPU usage",      comps:["scpu","ucpu"],                    labels:["system","user"], diff:false},
+    memory:{title:"RAM usage",      comps:["memoryrss","memoryvirt"],         labels:["rss","virtual"], diff:true},
+    space: {title:"RAW disk space", comps:["usedspace","totalspace"],         labels:["used","total"],  diff:true},
+    chunks:{title:"chunks",         comps:["chunksec8","chunksec4","chunkscopy"], labels:["EC8","EC4","COPY"], diff:false},
+  },
+  cs:{
+    cpu:      {title:"CPU usage",   comps:["scpu","ucpu"],                    labels:["system","user"], diff:false},
+    memory:   {title:"RAM usage",   comps:["memoryrss","memoryvirt"],         labels:["rss","virtual"], diff:true},
+    space:    {title:"disk space",  comps:["usedspace","totalspace"],         labels:["used","total"],  diff:true},
+    chunks:   {title:"chunks",      comps:["ec8chunks","ec4chunks","copychunks"], labels:["EC8","EC4","COPY"], diff:false},
+    rebalance:{title:"internal rebalance", comps:["movels","movehs"],         labels:["low speed","high speed"], diff:false},
+  },
+};
+async function drawChart(){
+  const scope=document.getElementById("chScope").value;
+  const name=document.getElementById("chName").value;
+  const host=document.getElementById("chHost").value.trim();
+  const rng=document.getElementById("chRange").value;
+  const count=CH_COUNTS[parseInt(rng)]||120;
+  const info=document.getElementById("chInfo");info.textContent="loading…";
+  const area=document.getElementById("chartArea");
+  if(name[0]==="@")return drawCombined(scope,name.slice(1),host,rng,count,info,area);
+  let u="/chartdata.json?type="+scope+"&chart="+name+"&count="+count+"&range="+rng;
+  if(host)u+="&host="+encodeURIComponent(host);
+  try{const r=await fetch(u,{cache:"no-store"});const d=await r.json();
+    if(d.error){info.textContent=d.error;area.innerHTML="";return;}
+    const ser=d.series||[];
+    info.textContent=d.desc+(d.unit?" ["+d.unit+"]":"")+"  ("+ser.length+(ser.length===1?" series":" servers")+")";
+    lastStacks=null;lastChartSeries=ser;lastChartUnit=d.unit;
+    renderChartCards(area,ser,d.unit);
+  }catch(e){info.textContent="error";}
+}
+async function drawCombined(scope,key,host,rng,count,info,area){
+  const def=(COMBINED[scope]||{})[key];
+  if(!def){info.textContent="unknown chart";area.innerHTML="";return;}
+  try{
+    const res=await Promise.all(def.comps.map(c=>{
+      let u="/chartdata.json?type="+scope+"&chart="+c+"&count="+count+"&range="+rng;
+      if(host)u+="&host="+encodeURIComponent(host);
+      return fetch(u,{cache:"no-store"}).then(r=>r.json());}));
+    const err=res.find(d=>d&&d.error);
+    if(err){info.textContent=err.error;area.innerHTML="";return;}
+    const unit=res[0].unit||"";
+    const labels=(res[0].series||[]).map(s=>s.label);   // one target (master) or N (servers)
+    const specs=labels.map(lab=>({
+      title:def.title+" — "+lab,
+      series:res.map((d,k)=>{const s=(d.series||[]).find(x=>x.label===lab);return {points:s?s.points:[]};}),
+      labels:def.labels, diff:!!def.diff, unit}));
+    info.textContent=def.title+(unit?" ["+unit+"]":"")+"  ("+labels.length+(labels.length===1?" series":" servers")+")  · stacked: "+def.labels.join(" + ");
+    lastChartSeries=null;lastStacks=specs;lastChartUnit=unit;
+    renderStackedCards(area,specs);
+  }catch(e){info.textContent="error";}
+}
+let lastChartSeries=null,lastStacks=null,lastChartUnit="";
+function renderChartCards(area,ser,unit){
+  area.innerHTML="";
+  // stack charts vertically (full width) so the plot keeps its length
+  area.style.display="block";area.style.gridTemplateColumns="";area.style.gap="";
+  ser.forEach(s=>makeChartCard(area,s.label,s.points,unit,260));
+}
+function makeChartCard(area,title,points,unit,height){
+  const c=el("div",{class:"card",style:"margin:0 0 12px;width:auto"});  // charts stay full width (canvas is width:100%)
+  c.appendChild(el("h2",null,esc(title)));
+  const cv=el("canvas");
+  cv.style.width="100%";cv.style.height=height+"px";cv.style.display="block";
+  c.appendChild(cv);area.appendChild(c);
+  plot(cv,points,unit,null);
+  cv.onmousemove=(e)=>{const r=cv.getBoundingClientRect();const W=r.width,pad=46;
+    const mx=e.clientX-r.left;   // CSS pixels (same space we draw in)
+    let idx=Math.round((mx-pad)/((W-pad-10)/(points.length-1)));
+    idx=Math.max(0,Math.min(points.length-1,idx));plot(cv,points,unit,idx);};
+  cv.onmouseleave=()=>plot(cv,points,unit,null);
+}
+// ---- stacked (combined) charts ----
+const STACK_COLORS=["#2f81f7","#3fb950","#d29922"];  // blue / green / amber bands
+function renderStackedCards(area,specs){
+  area.innerHTML="";area.style.display="block";area.style.gridTemplateColumns="";area.style.gap="";
+  specs.forEach(sp=>makeStackedCard(area,sp,300));
+}
+function makeStackedCard(area,spec,height){
+  const c=el("div",{class:"card",style:"margin:0 0 12px;width:auto"});
+  c.appendChild(el("h2",null,esc(spec.title)));
+  const cv=el("canvas");cv.style.width="100%";cv.style.height=height+"px";cv.style.display="block";
+  c.appendChild(cv);area.appendChild(c);
+  const N=(spec.series[0].points||[]).length;
+  plotStacked(cv,spec,null);
+  cv.onmousemove=(e)=>{const r=cv.getBoundingClientRect();const W=r.width,pad=46;
+    const mx=e.clientX-r.left;let idx=Math.round((mx-pad)/((W-pad-10)/(N-1)));
+    idx=Math.max(0,Math.min(N-1,idx));plotStacked(cv,spec,idx);};
+  cv.onmouseleave=()=>plotStacked(cv,spec,null);
+}
+function plotStacked(cv,spec,hoverIdx){
+  const dpr=window.devicePixelRatio||1;
+  const W=Math.max(300,Math.round(cv.clientWidth||cv.getBoundingClientRect().width));
+  const H=Math.round(cv.clientHeight||300);
+  const bw=Math.round(W*dpr),bh=Math.round(H*dpr);
+  if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}
+  const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);
+  const pad=46,top=30;   // extra top room for the legend
+  const C=(n,f)=>{const v=getComputedStyle(document.body).getPropertyValue(n).trim();return v||f;};
+  const col={bg:C("--bg0","#0d1117"),grid:C("--line","#2b333d"),text:C("--muted","#8a97a6"),
+    tipbg:C("--panel","#1a2027")};
+  ctx.fillStyle=col.bg;ctx.fillRect(0,0,W,H);
+  const S=spec.series,K=S.length,unit=spec.unit,N=(S[0].points||[]).length;
+  if(!N){ctx.fillStyle=col.text;ctx.font=chFont(12);ctx.fillText("no data",W/2-20,H/2);return;}
+  // B[k][i] = top of band k at point i (cumulative for diff=false, absolute-nested for diff=true)
+  const B=[];for(let k=0;k<K;k++)B.push(new Array(N));
+  let max=0;
+  for(let i=0;i<N;i++){let cum=0,ok=true;
+    for(let k=0;k<K;k++){const v=S[k].points[i]?S[k].points[i].v:null;
+      if(v==null)ok=false;
+      if(!ok){B[k][i]=null;continue;}
+      if(spec.diff)B[k][i]=v; else {cum+=v;B[k][i]=cum;}}
+    const tb=B[K-1][i];if(tb!=null&&tb>max)max=tb;}
+  if(max<=0)max=1;
+  const ts=S[0].points;
+  const x=i=>pad+(W-pad-10)*i/(N-1);
+  const y=v=>H-pad-(H-pad-top)*(v/max);
+  ctx.strokeStyle=col.grid;ctx.fillStyle=col.text;ctx.font=chFont(11);ctx.lineWidth=1;
+  for(let g=0;g<=4;g++){const yy=top+(H-pad-top)*g/4;const val=max-max*g/4;
+    ctx.beginPath();ctx.moveTo(pad,yy);ctx.lineTo(W-10,yy);ctx.stroke();ctx.fillText(fmtAxis(val,unit),4,yy+3);}
+  // fill bands top-down; each band as polygons over contiguous valid runs
+  for(let k=K-1;k>=0;k--){const lo=i=>k===0?0:B[k-1][i];
+    ctx.fillStyle=STACK_COLORS[k%3]+"55";
+    let i=0;while(i<N){
+      if(B[k][i]==null||(k>0&&B[k-1][i]==null)){i++;continue;}
+      let j=i;while(j<N&&B[k][j]!=null&&!(k>0&&B[k-1][j]==null))j++;
+      ctx.beginPath();ctx.moveTo(x(i),y(B[k][i]));
+      for(let p=i+1;p<j;p++)ctx.lineTo(x(p),y(B[k][p]));
+      for(let p=j-1;p>=i;p--)ctx.lineTo(x(p),y(lo(p)));
+      ctx.closePath();ctx.fill();i=j;}
+    ctx.strokeStyle=STACK_COLORS[k%3];ctx.lineWidth=1.2;ctx.beginPath();let st=false;
+    for(let p=0;p<N;p++){if(B[k][p]==null){st=false;continue;}const px=x(p),py=y(B[k][p]);
+      if(!st){ctx.moveTo(px,py);st=true;}else ctx.lineTo(px,py);}
+    ctx.stroke();}
+  // legend
+  ctx.font=chFont(11);let lx=pad;
+  for(let k=0;k<K;k++){ctx.fillStyle=STACK_COLORS[k%3];ctx.fillRect(lx,8,10,10);
+    ctx.fillStyle=col.text;ctx.fillText(spec.labels[k],lx+14,17);lx+=14+ctx.measureText(spec.labels[k]).width+12;}
+  // time axis
+  const span=ts[N-1].t-ts[0].t;ctx.fillStyle=col.text;
+  ctx.fillText(fmtChartTime(new Date(ts[0].t*1000),span),pad,H-4);
+  const e1=fmtChartTime(new Date(ts[N-1].t*1000),span);ctx.fillText(e1,W-10-ctx.measureText(e1).width,H-4);
+  // hover tooltip
+  if(hoverIdx!=null&&B[K-1][hoverIdx]!=null){const px=x(hoverIdx);
+    ctx.strokeStyle=col.grid;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,H-pad);ctx.stroke();ctx.setLineDash([]);
+    const lines=[];
+    for(let k=0;k<K;k++){const loV=k===0?0:(B[k-1][hoverIdx]||0);
+      const val=spec.diff?B[k][hoverIdx]:(B[k][hoverIdx]-loV);   // diff: absolute level; else band height
+      lines.push(spec.labels[k]+": "+fmtAxis(val,unit));}
+    if(!spec.diff)lines.push("total: "+fmtAxis(B[K-1][hoverIdx],unit));
+    lines.push("@ "+fmtChartTime(new Date(ts[hoverIdx].t*1000),span));
+    ctx.font=chFont(13);const lh=Math.round(14*(fontPx/FONT_DEF));
+    let tw=0;lines.forEach(s=>tw=Math.max(tw,ctx.measureText(s).width));tw+=10;
+    const th=lines.length*lh+6;let bx=px+8;if(bx+tw>W)bx=px-tw-8;const by=top+4;
+    ctx.fillStyle=col.tipbg;ctx.fillRect(bx,by,tw,th);ctx.strokeStyle=col.grid;ctx.strokeRect(bx,by,tw,th);
+    ctx.fillStyle=TIP_GREEN;lines.forEach((s,li)=>ctx.fillText(s,bx+5,by+lh+1+li*lh));}
+}
+// canvas font family (matches the embedded UI font, with fallbacks)
+const MONO='"JetBrains Mono",ui-monospace,monospace';
+const TIP_GREEN='#2ee65c';   // hover-tooltip text colour — same green as the help "i" badge, reads better than --fg on the dark chart bg
+// canvas text ignores the A-/A+ UI scale (it's drawn in fixed px, not rem) — chFont()
+// rescales it to the same ratio so charts grow/shrink together with the rest of the UI.
+function chFont(basepx){return Math.round(basepx*(fontPx/FONT_DEF))+'px '+MONO;}
+function plot(cv,points,unit,hoverIdx){
+  // size the backing store to the on-screen size × DPR for crisp, proportional text
+  const dpr=window.devicePixelRatio||1;
+  const W=Math.max(300,Math.round(cv.clientWidth||cv.getBoundingClientRect().width));
+  const H=Math.round(cv.clientHeight||260);
+  const bw=Math.round(W*dpr),bh=Math.round(H*dpr);
+  if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}
+  const ctx=cv.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);   // draw in CSS pixels
+  const pad=46;
+  // canvas can't use CSS var() in fillStyle/strokeStyle — resolve them here so
+  // colours are valid AND follow the light/dark theme.
+  const C=(n,f)=>{const v=getComputedStyle(document.body).getPropertyValue(n).trim();return v||f;};
+  const col={bg:C("--bg0","#0d1117"),grid:C("--line","#2b333d"),text:C("--muted","#8a97a6"),
+    line:C("--accent","#2f81f7"),dot:C("--blue","#4c9aff"),tipbg:C("--panel","#1a2027")};
+  ctx.fillStyle=col.bg;ctx.fillRect(0,0,W,H);
+  const vals=points.map(p=>p.v).filter(v=>v!=null);
+  if(!vals.length){ctx.fillStyle=col.text;ctx.font=chFont(12);ctx.fillText("no data",W/2-20,H/2);return;}
+  let max=Math.max(...vals),min=Math.min(0,...vals);if(max===min)max=min+1;
+  const x=i=>pad+(W-pad-10)*i/(points.length-1);
+  const y=v=>H-pad-(H-pad-14)*(v-min)/(max-min);
+  ctx.strokeStyle=col.grid;ctx.fillStyle=col.text;ctx.font=chFont(11);ctx.lineWidth=1;
+  for(let g=0;g<=4;g++){const yy=14+(H-pad-14)*g/4;const val=max-(max-min)*g/4;
+    ctx.beginPath();ctx.moveTo(pad,yy);ctx.lineTo(W-10,yy);ctx.stroke();
+    ctx.fillText(fmtAxis(val,unit),4,yy+3);}
+  ctx.strokeStyle=col.line;ctx.lineWidth=1.5;ctx.beginPath();let started=false;
+  points.forEach((p,i)=>{if(p.v==null){started=false;return;}
+    const px=x(i),py=y(p.v);if(!started){ctx.moveTo(px,py);started=true;}else ctx.lineTo(px,py);});
+  ctx.stroke();
+  const span=points[points.length-1].t-points[0].t;  // seconds covered
+  const t0=new Date(points[0].t*1000),t1=new Date(points[points.length-1].t*1000);
+  ctx.fillStyle=col.text;const e1=fmtChartTime(t1,span);
+  ctx.fillText(fmtChartTime(t0,span),pad,H-4);
+  ctx.fillText(e1,W-10-ctx.measureText(e1).width,H-4);
+  if(hoverIdx!=null&&points[hoverIdx]&&points[hoverIdx].v!=null){
+    const px=x(hoverIdx),py=y(points[hoverIdx].v);
+    ctx.strokeStyle=col.grid;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(px,14);ctx.lineTo(px,H-pad);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=col.dot;ctx.beginPath();ctx.arc(px,py,3.5,0,2*Math.PI);ctx.fill();
+    const txt=fmtAxis(points[hoverIdx].v,unit)+"  @ "+fmtChartTime(new Date(points[hoverIdx].t*1000),span);
+    ctx.font=chFont(13);const tw=ctx.measureText(txt).width+12;
+    const th=Math.round(22*(fontPx/FONT_DEF));   // box grows with the tooltip font so enlarged text isn't clipped
+    let bx=px+8;if(bx+tw>W)bx=px-tw-8;
+    ctx.fillStyle=col.tipbg;ctx.fillRect(bx,14,tw,th);ctx.strokeStyle=col.grid;ctx.strokeRect(bx,14,tw,th);
+    ctx.fillStyle=TIP_GREEN;ctx.fillText(txt,bx+6,14+th/2+4);
+  }
+}
+function fmtAxis(v,unit){if(unit===""||unit==="B"){   // "" = plain count (mode 6/4), "B" = bytes (mode 2) — same k/M/G scaling, "B" adds the suffix
+    if(v>=1e9)return(v/1e9).toFixed(1)+"G"+unit;if(v>=1e6)return(v/1e6).toFixed(1)+"M"+unit;if(v>=1e3)return(v/1e3).toFixed(1)+"k"+unit;
+    if(unit===""&&v!==0&&Math.abs(v)<1)return v.toPrecision(3);   // small fractions (e.g. rtime/wtime) — Math.round would collapse them all to "0"
+    return Math.round(v)+unit;}
+  const r=Math.round(v*100)/100;
+  if(v!==0&&r===0)return v.toPrecision(2)+unit;   // tiny non-zero (e.g. near-idle MB/s link) — 2dp rounding would otherwise show "0.00" too
+  return r+unit;}
+// time-axis label whose granularity follows the visible span:
+// <2d → HH:MM, <60d → "MMM D HH:MM", otherwise the date alone.
+// MooseFS bakes the server's local-time offset into chart timestamps, so the
+// official mfscgi (acidchart.js) renders them with getUTC* getters — i.e. as UTC,
+// with no further tz conversion. We must do the same or the axis is shifted by the
+// browser's offset (e.g. +2h in CEST). Hence timeZone:"UTC" on every chart label.
+function fmtChartTime(d,span){const hm={hour:"2-digit",minute:"2-digit",timeZone:"UTC"};
+  const dm={month:"short",day:"numeric",timeZone:"UTC"};
+  if(span<2*86400)return d.toLocaleTimeString([],hm);
+  if(span<60*86400)return d.toLocaleDateString([],dm)+" "+d.toLocaleTimeString([],hm);
+  return d.toLocaleDateString([],{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"});}
+
+// redraw the currently visible chart (used on resize and on A-/A+ font changes,
+// since canvas text is drawn in fixed px and doesn't follow the rem-based UI scale on its own)
+function redrawCharts(){
+  if(cur!=="charts"||(!lastChartSeries&&!lastStacks))return;
+  const area=document.getElementById("chartArea");
+  if(lastStacks)renderStackedCards(area,lastStacks);
+  else renderChartCards(area,lastChartSeries,lastChartUnit);
+}
+let _resizeT=null;
+window.addEventListener("resize",()=>{clearTimeout(_resizeT);_resizeT=setTimeout(redrawCharts,150);});
+
+setRefresh();load();
+</script>
+</body>
+</html>

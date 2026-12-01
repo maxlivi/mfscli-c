@@ -1,0 +1,8 @@
+*.o
+mfscli
+mfscli_poc
+renderdemo
+# local notes and demo material, not part of the public tree
+/NOTES.md
+/demo/
+/mfscli_poc.c

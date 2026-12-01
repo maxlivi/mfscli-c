@@ -1,0 +1,3 @@
+# kept out of release tarballs (git archive)
+.gitignore export-ignore
+.gitattributes export-ignore
