@@ -6,6 +6,10 @@ mfscli-c is an **independent, unofficial** reimplementation of the MooseFS `mfsc
 
 Tested against MooseFS 4.x masters (4.58 and 4.59).
 
+## Download
+
+A prebuilt static binary for Linux x86-64 (`mfscli-linux-amd64`, about 0.5 MB, with `SHA256SUMS`) is attached to each [GitHub release](https://github.com/maxlivi/mfscli-c/releases); it is also on the home page.
+
 ## Build
 
 ```
